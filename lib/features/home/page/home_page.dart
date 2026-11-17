@@ -2,30 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/widgets/turkey_city_picker.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/pager/context_go.dart';
-import 'package:vidsell/core/utils/call_seller.dart';
 import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_icon_button.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/core/widgets/transparent_text_button.dart';
+import 'package:vidsell/core/services/listing_refresh_notifier.dart';
 import 'package:vidsell/features/home/page/store_page.dart';
+import 'package:vidsell/features/home/utils/seller_listings.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/home/widgets/product_details_sheet.dart';
 import 'package:vidsell/features/home/widgets/home_listing_media.dart';
 import 'package:vidsell/features/home/widgets/share_bottom_sheet.dart';
 import 'package:vidsell/features/home/widgets/home_badge.dart';
 import 'package:vidsell/features/home/widgets/home_circle_action.dart';
-import 'package:vidsell/features/messages/utils/open_seller_chat.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/features/home/bloc/home_bloc.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
 import 'package:vidsell/features/home/page/report_listing_page.dart';
 import 'package:vidsell/features/discover/bloc/favorites_cubit.dart';
 import 'package:vidsell/features/discover/bloc/following_cubit.dart';
-import 'package:vidsell/features/discover/models/city.dart';
 import 'package:vidsell/features/discover/models/engagement_item.dart';
-import 'package:vidsell/features/discover/pages/city_picker_page.dart';
 import 'package:vidsell/models/enums/feed_tab.dart';
+import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/video/feed_item.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
@@ -95,7 +98,12 @@ class _HomePageState extends State<HomePage> {
   Future<void> _setFollowing(FeedItem item) async {
     final product = item.product;
     final sellerId = item.ownerId ?? product?.sellerId;
-    if (sellerId == null || sellerId.isEmpty) return;
+    final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+    if (sellerId == null ||
+        sellerId.isEmpty ||
+        isOwnSeller(currentUserId, sellerId)) {
+      return;
+    }
     final following = context.read<FollowingCubit>();
     final nextValue = !following.isFollowing(sellerId);
     try {
@@ -120,11 +128,25 @@ class _HomePageState extends State<HomePage> {
     _homeBloc = HomeBloc(
       repository: widget.repository ?? context.read<HomeRepository>(),
     );
+    ListingRefreshNotifier.instance.addListener(_refreshListings);
     _homeBloc.add(const HomeListingsRequested());
+  }
+
+  void _refreshListings() {
+    if (!mounted) return;
+    setState(() {
+      _feedResetPending = true;
+      _currentListingIndex = 0;
+    });
+    if (_pageController.hasClients) _pageController.jumpToPage(0);
+    _homeBloc.add(
+      HomeListingsRequested(refresh: true, query: _currentFeedQuery),
+    );
   }
 
   @override
   void dispose() {
+    ListingRefreshNotifier.instance.removeListener(_refreshListings);
     _pageController.dispose();
     _homeBloc.close();
     super.dispose();
@@ -575,7 +597,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (locationError != null) _showFeedError(locationError);
-    final city = await context.goTo<City>(const CityPickerPage());
+    final city = await showTurkeyCityPicker(context);
     if (!mounted || city == null) return;
     _activateFeed(
       _HomeFeedTab.nearby,
@@ -605,14 +627,16 @@ class _HomePageState extends State<HomePage> {
 
   void _showFeedError(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(error.toString())));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.localizedApiError(error))),
+    );
   }
 
   Widget _buildRightActions(FeedItem listing) {
     final product = listing.product;
     final sellerId = listing.ownerId ?? product?.sellerId;
+    final currentUserId = context.watch<AuthBloc>().state.session?.user.id;
+    final isOwnListing = isOwnSeller(currentUserId, sellerId);
     final isFavorite =
         product != null &&
         context.watch<FavoritesCubit>().isFavorite(product.id);
@@ -627,16 +651,21 @@ class _HomePageState extends State<HomePage> {
         ),
       );
     }
-    if (product?.sellerPhone?.isNotEmpty == true) {
+    if (!isOwnListing && product != null) {
+      final hasPhone =
+          product.sellerPhone?.hasNumber == true ||
+          product.sellerType == SellerType.store;
       actions.addAll([
         18.height,
         HomeCircleAction(
           iconPath: 'assets/icons/phone_icon.svg',
-          onTap: () => callSeller(context, product!.sellerPhone),
+          onTap: hasPhone ? () => _callListingSeller(product) : null,
+          tooltip: hasPhone ? null : context.l10n.phoneNumberUnavailable,
+          iconColor: hasPhone ? null : Colors.white38,
         ),
       ]);
     }
-    if (product != null && sellerId?.isNotEmpty == true) {
+    if (!isOwnListing && product != null && sellerId?.isNotEmpty == true) {
       actions.addAll([
         18.height,
         HomeCircleAction(
@@ -662,6 +691,7 @@ class _HomePageState extends State<HomePage> {
           sellerId: sellerId,
           sellerAvatar:
               listing.ownerAvatarUrl ?? listing.product?.sellerAvatarUrl,
+          sellerFullName: listing.ownerName ?? listing.product?.sellerName,
           sellerType: listing.product?.sellerType,
         ),
       ),
@@ -672,14 +702,17 @@ class _HomePageState extends State<HomePage> {
     final product = listing.product;
     if (product == null) return Future<void>.value();
     return _navigateWithPlaybackPaused(
-      () => openSellerChat(
+      () => openChat(
         context,
-        product,
-        sellerId: listing.ownerId?.isNotEmpty == true ? listing.ownerId : null,
-        sellerName: listing.ownerName?.isNotEmpty == true
+        otherUserId: listing.ownerId?.isNotEmpty == true
+            ? listing.ownerId!
+            : product.sellerId ?? '',
+        productId: product.id,
+        product: product,
+        otherUserName: listing.ownerName?.isNotEmpty == true
             ? listing.ownerName
             : null,
-        sellerAvatarUrl: listing.ownerAvatarUrl,
+        otherUserAvatar: listing.ownerAvatarUrl,
         initialMessage: initialMessage,
       ),
     );
@@ -723,6 +756,11 @@ class _HomePageState extends State<HomePage> {
               );
               if (mounted) Navigator.of(context).pop();
             },
+      onCall:
+          product.sellerPhone?.hasNumber == true ||
+              product.sellerType == SellerType.store
+          ? () => _callListingSeller(product)
+          : null,
     );
     if (!mounted ||
         !wasPlaying ||
@@ -732,9 +770,21 @@ class _HomePageState extends State<HomePage> {
     setState(() => _isPlaying = true);
   }
 
+  Future<void> _callListingSeller(Product product) async {
+    await resolveAndCallSeller(
+      context,
+      directPhone: product.sellerPhone,
+      productId: product.id,
+      otherUserId: product.sellerId,
+      sellerIsStore: product.sellerType == SellerType.store,
+    );
+  }
+
   Widget _buildBottomContent(FeedItem listing) {
     final product = listing.product;
     final sellerId = listing.ownerId ?? product?.sellerId;
+    final currentUserId = context.watch<AuthBloc>().state.session?.user.id;
+    final isOwnListing = isOwnSeller(currentUserId, sellerId);
     final isFollowing =
         sellerId != null &&
         context.watch<FollowingCubit>().isFollowing(sellerId);
@@ -776,7 +826,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              if (sellerId != null && sellerId.isNotEmpty) ...[
+              if (!isOwnListing && sellerId != null && sellerId.isNotEmpty) ...[
                 10.width,
                 GestureDetector(
                   onTap: () => _setFollowing(listing),
@@ -861,7 +911,8 @@ class _HomePageState extends State<HomePage> {
       CurrencyFormatter.formatPrice(product.price, product.currency);
 
   String? _imageUrl(Product product) =>
-      product.imageUrls.isEmpty ? null : product.imageUrls.first;
+      product.thumbnailUrl ??
+      (product.imageUrls.isEmpty ? null : product.imageUrls.first);
 }
 
 class _SinglePageScrollPhysics extends PageScrollPhysics {

@@ -6,8 +6,117 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/features/messages/repositories/api_messaging_repository.dart';
+import 'package:vidsell/features/messages/model/conversation_model.dart';
 
 void main() {
+  test('fetches every conversation page', () async {
+    final adapter = _MessagingResponseAdapter(paginatedConversations: true);
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'));
+    dio.httpClientAdapter = adapter;
+    final client = ApiClient(
+      config: const AppConfig(
+        apiBaseUrl: 'https://api.example.test',
+        useMockBackend: false,
+      ),
+      dio: dio,
+    );
+    addTearDown(() {
+      client.dispose();
+      dio.close(force: true);
+    });
+
+    final conversations = await ApiMessagingRepository(
+      client,
+    ).fetchConversations();
+
+    expect(conversations.map((conversation) => conversation.id), [
+      'conversation-page-1',
+      'conversation-page-2',
+    ]);
+    expect(
+      adapter.requests
+          .where((request) => request.path == '/conversations')
+          .map((request) => request.queryParameters['page']),
+      [1, 2],
+    );
+  });
+
+  test('deduplicates only identical participant and product pairs', () {
+    ConversationModel conversation(String id, String? productId) =>
+        ConversationModel(
+          id: id,
+          participantId: 'seller-1',
+          participantName: 'Seller',
+          listingId: productId,
+          lastMessage: '',
+          updatedAt: null,
+          unreadCount: 0,
+        );
+
+    final unique = uniqueConversationThreads([
+      conversation('same-product-1', 'listing-1'),
+      conversation('same-product-duplicate', 'listing-1'),
+      conversation('other-product', 'listing-2'),
+      conversation('no-product', null),
+      conversation('no-product-duplicate', null),
+    ]);
+
+    expect(unique.map((conversation) => conversation.id), [
+      'same-product-1',
+      'other-product',
+      'no-product',
+    ]);
+  });
+
+  test('parses OpenAPI conversation user fullName and nested phone', () {
+    final conversation = ConversationModel.fromJson({
+      'id': 'conversation-1',
+      'otherUser': {
+        'id': 'seller-1',
+        'fullName': 'Seller Name',
+        'phone': {'countryCode': '+994', 'phoneNumber': '505005050'},
+      },
+      'product': {'id': 'listing-1', 'title': 'Camera', 'price': 500},
+      'lastMessage': {'content': 'Question'},
+      'updatedAt': '2026-11-14T12:00:00Z',
+      'unreadCount': 0,
+    });
+
+    expect(conversation.otherUser.fullName, 'Seller Name');
+    expect(conversation.otherUser.phoneDetails?.countryCode, '+994');
+    expect(conversation.otherUser.phoneDetails?.phoneNumber, '505005050');
+    expect(conversation.product?.id, 'listing-1');
+  });
+
+  test('creates a store conversation without productId', () async {
+    final adapter = _MessagingResponseAdapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'));
+    dio.httpClientAdapter = adapter;
+    final client = ApiClient(
+      config: const AppConfig(
+        apiBaseUrl: 'https://api.example.test',
+        useMockBackend: false,
+      ),
+      dio: dio,
+    );
+    addTearDown(() {
+      client.dispose();
+      dio.close(force: true);
+    });
+
+    await ApiMessagingRepository(client).createConversation(
+      recipientId: 'seller-1',
+      productId: null,
+      content: 'Hello store',
+      participantName: 'Store',
+    );
+
+    expect(adapter.requests.single.data, {
+      'recipientId': 'seller-1',
+      'content': 'Hello store',
+    });
+  });
+
   test(
     'loads conversations and messages using stable IDs and listing context',
     () async {
@@ -64,21 +173,24 @@ void main() {
       });
       final repository = ApiMessagingRepository(client);
 
-      final conversation = await repository.getOrCreateConversation(
-        participantId: 'seller-1',
-        listingId: 'listing-1',
+      final conversation = await repository.createConversation(
+        recipientId: 'seller-1',
+        productId: 'listing-1',
+        content: '  Hello  ',
         participantName: 'Seller',
         listingTitle: 'Camera',
       );
-      final message = await repository.sendMessage(conversation.id, 'Hello');
+      final message = await repository.sendMessage(
+        conversation.id,
+        'Second message',
+      );
       await repository.markConversationRead(conversation.id);
+      await repository.setConversationMuted(conversation.id, true);
+      await repository.setConversationMuted(conversation.id, false);
       final notifications = await repository.fetchNotifications();
       await repository.markNotificationRead(notifications.single.id);
       await repository.markAllNotificationsRead();
-      await expectLater(
-        repository.deleteMessages(conversation.id, [message.id]),
-        throwsUnsupportedError,
-      );
+      await repository.deleteMessages(conversation.id, [message.id]);
       await expectLater(
         repository.clearMessages(conversation.id),
         throwsUnsupportedError,
@@ -93,15 +205,20 @@ void main() {
       expect(adapter.requests[0].data, {
         'recipientId': 'seller-1',
         'productId': 'listing-1',
-        'content': '',
+        'content': 'Hello',
       });
-      expect(adapter.requests[1].data, {'content': 'Hello'});
+      expect(adapter.requests[1].data, {'content': 'Second message'});
       expect(adapter.requests[2].path, '/conversations/conversation-2/read');
       expect(adapter.requests[2].data, isNull);
-      expect(adapter.requests[3].path, '/notifications');
-      expect(adapter.requests[4].path, '/notifications/notification-1/read');
-      expect(adapter.requests[5].path, '/notifications/read-all');
-      expect(adapter.requests.skip(6).map((request) => request.path), [
+      expect(adapter.requests[3].path, '/conversations/conversation-2/mute');
+      expect(adapter.requests[3].method, 'POST');
+      expect(adapter.requests[4].path, '/conversations/conversation-2/mute');
+      expect(adapter.requests[4].method, 'DELETE');
+      expect(adapter.requests[5].path, '/notifications');
+      expect(adapter.requests[6].path, '/notifications/notification-1/read');
+      expect(adapter.requests[7].path, '/notifications/read-all');
+      expect(adapter.requests.skip(8).map((request) => request.path), [
+        '/conversations/conversation-2/messages/message-2',
         '/conversations/conversation-2',
         '/notifications/notification-1',
       ]);
@@ -110,6 +227,9 @@ void main() {
 }
 
 class _MessagingResponseAdapter implements HttpClientAdapter {
+  _MessagingResponseAdapter({this.paginatedConversations = false});
+
+  final bool paginatedConversations;
   final List<RequestOptions> requests = [];
 
   @override
@@ -121,13 +241,17 @@ class _MessagingResponseAdapter implements HttpClientAdapter {
     requests.add(options);
     final dynamic body;
     if (options.method == 'GET' && options.path == '/conversations') {
+      final page = options.queryParameters['page'] as int? ?? 1;
+      final productId = paginatedConversations ? 'listing-$page' : 'listing-1';
       body = {
         'items': [
           {
-            'id': 'conversation-1',
+            'id': paginatedConversations
+                ? 'conversation-page-$page'
+                : 'conversation-1',
             'otherUser': {'id': 'seller-1', 'fullName': 'Seller'},
             'product': {
-              'id': 'listing-1',
+              'id': productId,
               'title': 'Camera',
               'imageUrl': 'https://cdn.example.test/camera.jpg',
               'price': 500,
@@ -137,6 +261,11 @@ class _MessagingResponseAdapter implements HttpClientAdapter {
             'unreadCount': 2,
           },
         ],
+        'page': page,
+        'size': 10,
+        'totalElements': paginatedConversations ? 2 : 1,
+        'totalPages': paginatedConversations ? 2 : 1,
+        'last': !paginatedConversations || page == 2,
       };
     } else if (options.method == 'GET' &&
         options.path == '/conversations/conversation-1/messages') {
@@ -150,12 +279,25 @@ class _MessagingResponseAdapter implements HttpClientAdapter {
             'createdAt': '2026-10-30T12:00:00Z',
           },
         ],
+        'page': 1,
+        'size': 30,
+        'totalElements': 1,
+        'totalPages': 1,
+        'last': true,
       };
     } else if (options.method == 'POST' && options.path == '/conversations') {
       body = {
         'id': 'conversation-2',
         'otherUser': {'id': 'seller-1', 'fullName': 'Seller'},
         'product': {'id': 'listing-1', 'title': 'Camera', 'price': 500},
+        'lastMessage': {
+          'content': 'Hello',
+          'createdAt': '2026-10-30T12:01:00Z',
+          'readAt': null,
+        },
+        'updatedAt': '2026-10-30T12:01:00Z',
+        'unreadCount': 0,
+        'muted': false,
       };
     } else if (options.method == 'POST' &&
         options.path == '/conversations/conversation-2/messages') {
@@ -178,7 +320,15 @@ class _MessagingResponseAdapter implements HttpClientAdapter {
             'read': false,
           },
         ],
+        'page': 1,
+        'size': 20,
+        'totalElements': 1,
+        'totalPages': 1,
+        'last': true,
       };
+    } else if (options.method == 'DELETE' &&
+        options.path == '/conversations/conversation-2/messages/message-2') {
+      body = {};
     } else {
       body = {};
     }

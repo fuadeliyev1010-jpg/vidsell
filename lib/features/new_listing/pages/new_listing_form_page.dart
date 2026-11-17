@@ -3,16 +3,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/data/turkey_cities.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
+import 'package:vidsell/core/widgets/turkey_city_picker.dart';
 import 'package:vidsell/features/discover/models/category_item.dart';
 import 'package:vidsell/features/discover/models/city.dart';
 import 'package:vidsell/features/discover/models/subcategory.dart';
 import 'package:vidsell/features/discover/repositories/city_repository.dart';
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
+import 'package:vidsell/features/new_listing/pages/listing_submission_success_page.dart';
 import 'package:vidsell/features/new_listing/widgets/listing_basic_info_section.dart';
 import 'package:vidsell/features/new_listing/widgets/listing_contact_section.dart';
 import 'package:vidsell/features/new_listing/widgets/listing_media_section.dart';
@@ -64,6 +68,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
   ContactMethod _contactMethod = ContactMethod.callsAndMessages;
   SellerType _sellerType = SellerType.individual;
   bool _isSubmitting = false;
+  String? _priceError;
   final List<String> _videoUrls = [];
   final List<Duration> _videoDurations = [];
   final List<String> _videoCoverUrls = [];
@@ -98,6 +103,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
       _priceController.clear();
       _titleController.clear();
       _cityController.clear();
+      _priceError = null;
       _nameController.clear();
       _emailController.clear();
       _phoneController.clear();
@@ -149,12 +155,21 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
                       ),
                     ],
                     12.height,
-                    ListingBasicInfoSection(
-                      brandController: _brandController,
-                      modelController: _modelController,
-                    ),
+                    if (_showsBrandAndModel)
+                      ListingBasicInfoSection(
+                        brandController: _brandController,
+                        modelController: _modelController,
+                      ),
                     12.height,
-                    ListingPriceSection(priceController: _priceController),
+                    ListingPriceSection(
+                      priceController: _priceController,
+                      errorText: _priceError,
+                      onChanged: () {
+                        if (_priceError != null) {
+                          setState(() => _priceError = null);
+                        }
+                      },
+                    ),
                     12.height,
                     _buildCityField(),
                     24.height,
@@ -376,39 +391,64 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
   }
 
   Widget _buildCityField() {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-      decoration: listingFieldDecoration,
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _cityController,
-              onChanged: (_) => setState(() {}), // shows/hides the X button
-              style: AppTextStyle.primaryText.copyWith(
-                color: Colors.white,
-                fontSize: 14.sp,
-              ),
-              decoration: listingInputDecoration(
-                label: context.l10n.searchCity,
+    return InkWell(
+      borderRadius: BorderRadius.circular(12.r),
+      onTap: _selectCity,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+        decoration: listingFieldDecoration,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                _cityController.text.isEmpty
+                    ? context.l10n.searchCity
+                    : _cityController.text,
+                style: AppTextStyle.primaryText.copyWith(
+                  color: _cityController.text.isEmpty
+                      ? AppColor.tertiaryTextColor
+                      : Colors.white,
+                  fontSize: 14.sp,
+                ),
               ),
             ),
-          ),
-          if (_cityController.text.isNotEmpty)
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => setState(() => _cityController.clear()),
-              icon: Icon(
-                Icons.close,
+            if (_cityController.text.isNotEmpty)
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => setState(() => _cityController.clear()),
+                icon: Icon(
+                  Icons.close,
+                  color: AppColor.tertiaryTextColor,
+                  size: 18.sp,
+                ),
+              )
+            else
+              Icon(
+                Icons.chevron_right,
                 color: AppColor.tertiaryTextColor,
-                size: 18.sp,
+                size: 20.sp,
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  bool get _showsBrandAndModel =>
+      widget.category.id == 'electronics' ||
+      widget.category.id == 'vehicles' ||
+      widget.category.id == 'home-appliances';
+
+  Future<void> _selectCity() async {
+    final selected = await showTurkeyCityPicker(
+      context,
+      selectedCity: _cityController.text,
+    );
+    if (selected != null && mounted) {
+      setState(() => _cityController.text = selected.name);
+    }
   }
 
   Widget _buildDescriptionField() {
@@ -458,11 +498,13 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
   }
 
   Future<void> _submitListing() async {
-    final price = double.tryParse(_priceController.text.trim());
+    final price = parseListingPrice(_priceController.text);
     final l10n = context.l10n;
+    final invalidPrice = price == null || price <= 0;
+    setState(() {
+      _priceError = invalidPrice ? l10n.listingPriceMustBePositive : null;
+    });
     final missing = <String>[
-      if (_modelController.text.trim().isEmpty) l10n.listingFieldModel,
-      if (price == null || price <= 0) l10n.listingFieldPrice,
       if (_cityController.text.trim().isEmpty) l10n.listingFieldCity,
       if (_condition == null) l10n.listingFieldCondition,
       if (_isMockBackend && _delivery == null) l10n.listingFieldDelivery,
@@ -479,7 +521,8 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
       if (_isMockBackend && _imageUrls.isEmpty && _videoUrls.isEmpty)
         l10n.listingFieldMedia,
     ];
-    if (missing.isNotEmpty) {
+    if (invalidPrice || missing.isNotEmpty) {
+      if (missing.isEmpty) return;
       _showMessage(l10n.fillListingFields(missing.join(', ')));
       return;
     }
@@ -501,7 +544,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
         subcategoryName: widget.subcategory?.localizedLabel(l10n) ?? '',
         brand: _brandController.text.trim(),
         model: _modelController.text.trim(),
-        price: price!,
+        price: price,
         city: selectedCity.name,
         cityId: selectedCity.id,
         condition: _condition!,
@@ -525,7 +568,19 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
         _showMessage(l10n.listingCreatedVideoFailed);
       }
       if (!mounted) return;
-      await context.goToListingPromotion(product: createdProduct);
+      if (FeatureFlags.maybeOf(context)?.promotionsEnabled ?? false) {
+        await context.goToListingPromotion(product: createdProduct);
+      } else {
+        context.goAndClear(
+          ListingSubmissionSuccessPage(
+            product: createdProduct,
+            package: null,
+            purchase: null,
+            paidAmount: 0,
+            currency: createdProduct.currency,
+          ),
+        );
+      }
     } catch (error) {
       if (mounted) {
         final message = error is StateError && error.message == 'missing_media'
@@ -550,8 +605,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
     return null;
   }
 
-  String _normalizeCityName(String value) =>
-      value.trim().toLowerCase().replaceAll('ı', 'i').replaceAll('\u0307', '');
+  String _normalizeCityName(String value) => normalizeTurkishCity(value);
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)

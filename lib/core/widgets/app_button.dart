@@ -6,7 +6,7 @@ import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 
 class AppButton extends StatelessWidget {
   final String text;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final Color? color;
   final Color? textColor;
   final double? height;

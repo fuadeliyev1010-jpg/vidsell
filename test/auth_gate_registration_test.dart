@@ -271,7 +271,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       expect(find.byType(OtpPage), findsOneWidget);
-      expect(find.text('The code expired (OTP_EXPIRED)'), findsOneWidget);
+      expect(find.text('OTP_EXPIRED: The code expired'), findsOneWidget);
       expect(
         tester.widget<OutlinedButton>(otpSubmitButton).onPressed,
         isNotNull,

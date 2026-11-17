@@ -6,9 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/features/discover/repositories/api_catalog_repository.dart';
+import 'package:vidsell/features/discover/repositories/city_repository.dart';
 
 void main() {
-  test('categories and cities use the product catalog endpoints', () async {
+  test('categories use the product catalog endpoint', () async {
     final adapter = _SubcategoryAdapter();
     final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
     dio.httpClientAdapter = adapter;
@@ -25,14 +26,21 @@ void main() {
     });
 
     final categories = await ApiSubcategoryRepository(client).fetchCategories();
-    final cities = await ApiCityRepository(client).fetchCities();
-
     expect(categories, ['ELECTRONICS', 'TRANSPORT']);
-    expect(cities.map((city) => city.name), ['Baku', 'Ganja']);
     expect(adapter.requests.map((request) => request.path), [
       '/products/categories',
-      '/products/cities',
     ]);
+  });
+
+  test('city selector uses all 81 Turkish provinces', () async {
+    final cities = await const TurkishCityRepository().fetchCities();
+
+    expect(cities, hasLength(81));
+    expect(cities.map((city) => city.id).toSet(), hasLength(81));
+    expect(cities.first.name, 'Adana');
+    expect(cities.last.name, 'Zonguldak');
+    expect(cities.any((city) => city.name == 'İstanbul'), isTrue);
+    expect(cities.any((city) => city.name == 'Bakı'), isFalse);
   });
 
   test(

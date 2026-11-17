@@ -8,6 +8,7 @@ import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
+import 'package:vidsell/core/services/listing_refresh_notifier.dart';
 import 'package:vidsell/features/discover/models/category_item.dart';
 import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/features/discover/pages/category_grid_page.dart';
@@ -21,6 +22,7 @@ import 'package:vidsell/features/discover/repositories/subcategory_repository.da
 import 'package:vidsell/features/discover/widgets/product_card.dart';
 import 'package:vidsell/features/discover/utils/video_slot_pool.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -62,12 +64,16 @@ class _DiscoverPageState extends State<DiscoverPage>
   void initState() {
     super.initState();
     _homeRepository = context.read<HomeRepository>();
+    ListingRefreshNotifier.instance.addListener(_refreshListings);
     _loadCategories();
     _loadListings();
   }
 
+  void _refreshListings() => _loadListings();
+
   @override
   void dispose() {
+    ListingRefreshNotifier.instance.removeListener(_refreshListings);
     _bannerController.dispose();
     _drawerController.dispose();
     super.dispose();
@@ -76,6 +82,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   Future<void> _loadListings() async {
     setState(() {
       _isLoadingListings = true;
+      _listings = const [];
       _listingsError = null;
     });
     try {
@@ -85,7 +92,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       );
       if (!mounted) return;
       setState(() {
-        _listings = page.items
+        _listings = retainActiveFeedItems(page.items)
             .map((item) => item.product)
             .whereType<Product>()
             .toList(growable: false);

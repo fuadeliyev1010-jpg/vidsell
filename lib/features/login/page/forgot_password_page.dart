@@ -164,6 +164,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 style: AppTextStyle.primaryText,
                 decoration: InputDecoration(
                   labelText: context.l10n.phone,
+                  contentPadding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 10.h),
                   labelStyle: const TextStyle(
                     color: AppColor.tertiaryTextColor,
                   ),

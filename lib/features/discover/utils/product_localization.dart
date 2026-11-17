@@ -4,7 +4,8 @@ import 'package:vidsell/models/product/product.dart';
 
 extension ProductLocalization on Product {
   String localizedLocation(AppLocalizations l10n) {
-    final location = city?.isNotEmpty == true ? city! : 'İstanbul';
+    final location = city?.trim() ?? '';
+    if (location.isEmpty) return '';
     return switch (location) {
       'Bakı' => l10n.cityBaku,
       'İstambul' || 'İstanbul' => l10n.cityIstanbul,

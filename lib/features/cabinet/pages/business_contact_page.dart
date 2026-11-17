@@ -1,14 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/widgets/turkey_city_picker.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
-import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/utils/phone_validator.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/features/discover/models/store_draft.dart';
+import 'package:vidsell/features/discover/models/city.dart';
+import 'package:vidsell/features/discover/pages/store_location_picker_page.dart';
+import 'package:vidsell/features/discover/services/store_location_geocoder.dart';
 import 'package:vidsell/models/store/my_store.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
@@ -34,19 +40,46 @@ class BusinessContactPage extends StatefulWidget {
 
 class _BusinessContactPageState extends State<BusinessContactPage> {
   final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
   final TextEditingController _shortNumberController = TextEditingController();
   late final _PhoneEntry _mainPhone;
   final List<_PhoneEntry> _additionalPhones = [];
+  bool _isSubmitting = false;
+  String? _emailError;
+  String? _phoneError;
+  double? _latitude;
+  double? _longitude;
 
   final List<TextInputFormatter> _phoneFormatters = [
     FilteringTextInputFormatter.digitsOnly,
-    LengthLimitingTextInputFormatter(12),
+    LengthLimitingTextInputFormatter(15),
   ];
 
   @override
   void initState() {
     super.initState();
-    _mainPhone = _entryFromNumber(widget.draft.phoneNumber);
+    _mainPhone = _entryFromNumber(
+      widget.draft.mainPhone.isNotEmpty
+          ? widget.draft.mainPhone
+          : widget.draft.phoneNumber,
+    );
+    _emailController.text = widget.draft.email;
+    _cityController.text = widget.draft.city;
+    _addressController.text = widget.draft.address;
+    _shortNumberController.text = widget.draft.shortNumber;
+    _latitude = widget.draft.latitude;
+    _longitude = widget.draft.longitude;
+    for (final phone in widget.draft.additionalPhones) {
+      final entry = _entryFromNumber(phone);
+      _additionalPhones.add(entry);
+      entry.controller.addListener(_persistLocalDraft);
+    }
+    _emailController.addListener(_persistLocalDraft);
+    _cityController.addListener(_persistLocalDraft);
+    _addressController.addListener(_persistLocalDraft);
+    _shortNumberController.addListener(_persistLocalDraft);
+    _mainPhone.controller.addListener(_persistLocalDraft);
   }
 
   /// Splits "+994501234567" into country + national number.
@@ -63,6 +96,8 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
   @override
   void dispose() {
     _emailController.dispose();
+    _cityController.dispose();
+    _addressController.dispose();
     _shortNumberController.dispose();
     _mainPhone.controller.dispose();
     for (final entry in _additionalPhones) {
@@ -123,7 +158,6 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
   }
 
   Widget _buildContactCard() {
-    final isMock = context.read<AppConfig>().useMockBackend;
     return Container(
       padding: EdgeInsets.all(12.w),
       decoration: BoxDecoration(
@@ -134,79 +168,91 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            isMock ? context.l10n.businessContact : context.l10n.generalInfo,
+            context.l10n.businessContact,
             style: AppTextStyle.primaryText.copyWith(fontSize: 16.sp),
           ),
           14.height,
-          if (!isMock) ...[
-            Text(context.l10n.storeNameLabel),
-            4.height,
-            Text(widget.draft.storeName.trim()),
-            14.height,
-            Text(context.l10n.categories),
-            4.height,
-            Text(widget.draft.categoryNames.join(', ')),
-          ],
-          if (isMock) ...[
-            _FloatingField(
-              controller: _emailController,
-              label: context.l10n.email,
-              isRequired: true,
-              keyboardType: TextInputType.emailAddress,
+          _FloatingField(
+            controller: _cityController,
+            label: context.l10n.searchCity,
+            readOnly: true,
+            onTap: _selectCity,
+          ),
+          14.height,
+          _FloatingField(
+            controller: _addressController,
+            label: context.l10n.businessEditAddress,
+            readOnly: true,
+            onTap: _selectAddressFromMap,
+            trailing: IconButton(
+              tooltip: context.l10n.mapChooseAddress,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(width: 32.w, height: 32.h),
+              onPressed: _selectAddressFromMap,
+              icon: const Icon(
+                Icons.map_outlined,
+                color: AppColor.tertiaryTextColor,
+              ),
             ),
-            14.height,
-          ],
-          if (isMock) ...[
-            Row(
-              children: [
-                Expanded(child: _buildPhoneField(_mainPhone)),
-                8.width,
-                SizedBox(
-                  width: 106.w,
+          ),
+          14.height,
+          _FloatingField(
+            controller: _emailController,
+            label: context.l10n.email,
+            keyboardType: TextInputType.emailAddress,
+            isRequired: true,
+          ),
+          if (_emailError case final error?) ...[4.height, _inlineError(error)],
+          14.height,
+          Row(
+            children: [
+              Expanded(child: _buildPhoneField(_mainPhone)),
+              8.width,
+              SizedBox(
+                width: 106.w,
+                height: 45.h,
+                child: AppButton(
+                  text: context.l10n.addContact,
                   height: 45.h,
-                  child: AppButton(
-                    text: context.l10n.addContact,
-                    height: 45.h,
-                    color: AppColor.bgElavated,
-                    textColor: Colors.white,
-                    onPressed: _addPhone,
-                  ),
-                ),
-              ],
-            ),
-            14.height,
-          ],
-          if (isMock)
-            for (final entry in _additionalPhones)
-              Padding(
-                key: ObjectKey(entry),
-                padding: EdgeInsets.only(bottom: 14.h),
-                child: Row(
-                  children: [
-                    Expanded(child: _buildPhoneField(entry)),
-                    8.width,
-                    SizedBox(
-                      width: 106.w,
-                      height: 45.h,
-                      child: AppButton(
-                        text: context.l10n.delete,
-                        height: 45.h,
-                        color: const Color(0xff32161B),
-                        textColor: Colors.redAccent,
-                        side: const BorderSide(color: Colors.redAccent),
-                        onPressed: () => _removePhone(entry),
-                      ),
-                    ),
-                  ],
+                  color: AppColor.bgElavated,
+                  textColor: Colors.white,
+                  onPressed: _addPhone,
                 ),
               ),
-          if (isMock)
-            _FloatingField(
-              controller: _shortNumberController,
-              label: context.l10n.shortNumber,
-              keyboardType: TextInputType.phone,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            ],
+          ),
+          14.height,
+          for (final entry in _additionalPhones)
+            Padding(
+              key: ObjectKey(entry),
+              padding: EdgeInsets.only(bottom: 14.h),
+              child: Row(
+                children: [
+                  Expanded(child: _buildPhoneField(entry)),
+                  8.width,
+                  SizedBox(
+                    width: 106.w,
+                    height: 45.h,
+                    child: AppButton(
+                      text: context.l10n.delete,
+                      height: 45.h,
+                      color: const Color(0xff32161B),
+                      textColor: Colors.redAccent,
+                      side: const BorderSide(color: Colors.redAccent),
+                      onPressed: () => _removePhone(entry),
+                    ),
+                  ),
+                ],
+              ),
             ),
+          if (_phoneError case final error?) ...[4.height, _inlineError(error)],
+          _FloatingField(
+            controller: _shortNumberController,
+            label: context.l10n.shortNumber,
+            keyboardType: TextInputType.phone,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          ),
         ],
       ),
     );
@@ -216,7 +262,6 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
     return _FloatingField(
       controller: entry.controller,
       label: context.l10n.phone,
-      isRequired: true,
       keyboardType: TextInputType.phone,
       inputFormatters: _phoneFormatters,
       country: entry.country,
@@ -224,29 +269,35 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
     );
   }
 
+  Widget _inlineError(String message) => Padding(
+    padding: EdgeInsets.only(left: 4.w),
+    child: Text(
+      message,
+      style: TextStyle(color: Colors.redAccent, fontSize: 12.sp),
+    ),
+  );
+
   Widget _buildBottomActions() {
-    final isMock = context.read<AppConfig>().useMockBackend;
     return SafeArea(
       top: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(18.w, 8.h, 18.w, 8.h),
         child: Row(
           children: [
-            if (isMock) ...[
-              Expanded(
-                child: AppButton(
-                  text: context.l10n.clear,
-                  color: AppColor.bgElavated,
-                  height: 48.h,
-                  onPressed: _clearForm,
-                ),
+            Expanded(
+              child: AppButton(
+                text: context.l10n.clear,
+                color: AppColor.bgElavated,
+                height: 48.h,
+                onPressed: _clearForm,
               ),
-              8.width,
-            ],
+            ),
+            8.width,
             Expanded(
               child: AppButton(
                 text: context.l10n.send,
                 height: 48.h,
+                isLoading: _isSubmitting,
                 onPressed: _submitApplication,
               ),
             ),
@@ -257,11 +308,16 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
   }
 
   void _addPhone() {
-    setState(() => _additionalPhones.add(_PhoneEntry()));
+    final entry = _PhoneEntry();
+    entry.controller.addListener(_persistLocalDraft);
+    setState(() => _additionalPhones.add(entry));
+    _persistLocalDraft();
   }
 
   void _removePhone(_PhoneEntry entry) {
+    entry.controller.removeListener(_persistLocalDraft);
     setState(() => _additionalPhones.remove(entry));
+    _persistLocalDraft();
     // Dispose after the field has left the tree.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => entry.controller.dispose(),
@@ -270,13 +326,21 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
 
   void _clearForm() {
     final removed = List<_PhoneEntry>.of(_additionalPhones);
+    for (final entry in removed) {
+      entry.controller.removeListener(_persistLocalDraft);
+    }
     setState(() {
       _emailController.clear();
+      _cityController.clear();
+      _addressController.clear();
+      _latitude = null;
+      _longitude = null;
       _shortNumberController.clear();
       _mainPhone.controller.clear();
       _mainPhone.country = PhoneCountry.azerbaijan;
       _additionalPhones.clear();
     });
+    _persistLocalDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final entry in removed) {
         entry.controller.dispose();
@@ -287,46 +351,114 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
   String? _normalized(_PhoneEntry entry) =>
       PhoneValidator.normalize(entry.country, entry.controller.text);
 
+  bool _isValidEmail(String value) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
+
+  String _draftPhone(_PhoneEntry entry) {
+    final value = entry.controller.text.trim();
+    if (value.isEmpty) return '';
+    return _normalized(entry) ?? '${entry.country.dialCode}$value';
+  }
+
+  Future<void> _selectCity() async {
+    final city = await showTurkeyCityPicker(
+      context,
+      selectedCity: _cityController.text,
+    );
+    if (city == null || !mounted) return;
+    if (city.name != _cityController.text) {
+      _latitude = null;
+      _longitude = null;
+      _addressController.clear();
+    }
+    _cityController.text = city.name;
+    _persistLocalDraft();
+  }
+
+  Future<void> _selectAddressFromMap() async {
+    final city = TurkishCityCatalog.find(_cityController.text);
+    if (city == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.mapSelectCityFirst)));
+      return;
+    }
+    final location = await context.goTo<StoreLocationAddress>(
+      StoreLocationPickerPage(
+        city: city,
+        initialPoint: _latitude != null && _longitude != null
+            ? LatLng(_latitude!, _longitude!)
+            : null,
+      ),
+      fullscreenDialog: true,
+    );
+    if (location == null || !mounted) return;
+    _latitude = location.latitude;
+    _longitude = location.longitude;
+    _addressController.text = location.address;
+    _persistLocalDraft();
+  }
+
+  void _persistLocalDraft() {
+    if (!mounted) return;
+    context.read<BusinessRepository>().saveDraft(
+      widget.draft.copyWith(
+        email: _emailController.text,
+        city: _cityController.text,
+        address: _addressController.text,
+        latitude: _latitude,
+        longitude: _longitude,
+        clearLocation: _latitude == null || _longitude == null,
+        mainPhone: _draftPhone(_mainPhone),
+        additionalPhones: _additionalPhones
+            .map(_draftPhone)
+            .where((phone) => phone.trim().isNotEmpty)
+            .toList(growable: false),
+        shortNumber: _shortNumberController.text,
+      ),
+    );
+  }
+
   Future<void> _submitApplication() async {
     void showMessage(String text) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
 
-    final isMock = context.read<AppConfig>().useMockBackend;
-    if (isMock &&
-        (_emailController.text.trim().isEmpty ||
-            _mainPhone.controller.text.trim().isEmpty)) {
-      showMessage(context.l10n.contactEmailAndPhoneRequired);
-      return;
-    }
-
-    // Empty extra numbers are ignored, filled ones must be valid.
+    if (_isSubmitting) return;
     final entries = [_mainPhone, ..._additionalPhones];
-    final hasInvalid =
-        isMock &&
-        entries.any(
-          (entry) =>
-              entry.controller.text.trim().isNotEmpty &&
-              _normalized(entry) == null,
-        );
-    if (hasInvalid) {
-      showMessage(context.l10n.invalidContactPhone);
+    final hasInvalidPhone = entries.any(
+      (entry) =>
+          entry.controller.text.trim().isNotEmpty && _normalized(entry) == null,
+    );
+    final hasPhone = entries.any((entry) => _normalized(entry) != null);
+    final hasValidEmail = _isValidEmail(_emailController.text);
+    setState(() {
+      _emailError = hasValidEmail ? null : context.l10n.invalidEmailAddress;
+      _phoneError = hasPhone && !hasInvalidPhone
+          ? null
+          : context.l10n.invalidContactPhone;
+    });
+    if (!hasValidEmail || !hasPhone || hasInvalidPhone) {
       return;
     }
 
+    setState(() => _isSubmitting = true);
     try {
-      final requestDraft = isMock
-          ? widget.draft.copyWith(
-              email: _emailController.text,
-              mainPhone: _normalized(_mainPhone),
-              additionalPhones: entries
-                  .skip(1)
-                  .map(_normalized)
-                  .whereType<String>()
-                  .toList(growable: false),
-              shortNumber: _shortNumberController.text,
-            )
-          : widget.draft;
+      final requestDraft = widget.draft.copyWith(
+        email: _emailController.text,
+        city: _cityController.text.trim(),
+        address: _addressController.text.trim(),
+        latitude: _latitude,
+        longitude: _longitude,
+        clearLocation: _latitude == null || _longitude == null,
+        mainPhone: _normalized(_mainPhone) ?? '',
+        additionalPhones: entries
+            .skip(1)
+            .map(_normalized)
+            .whereType<String>()
+            .toList(growable: false),
+        shortNumber: _shortNumberController.text,
+      );
       final store = await context
           .read<BusinessRepository>()
           .createStoreApplication(requestDraft);
@@ -339,11 +471,109 @@ class _BusinessContactPageState extends State<BusinessContactPage> {
         builder: (context) => _ApplicationAcceptedSheet(store: store),
       );
       if (mounted) context.goBack(store);
-    } on ArgumentError {
+    } on StoreApplicationDetailsUpdateException catch (error) {
+      await _handleDetailsUpdateFailure(error);
+    } on ArgumentError catch (error, stackTrace) {
+      _logSubmissionFailure(error, stackTrace);
       if (mounted) showMessage(context.l10n.fillRequiredFields);
-    } on Exception {
-      if (mounted) showMessage(context.l10n.genericError);
+    } catch (error, stackTrace) {
+      _logSubmissionFailure(error, stackTrace);
+      if (mounted) {
+        showMessage(
+          error is ApiException
+              ? _localizedStoreError(error)
+              : context.l10n.genericError,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  String _localizedStoreError(ApiException error) => switch (error.statusCode) {
+    400 => context.l10n.storeApplicationValidationFailed,
+    409 => context.l10n.storeApplicationAlreadyExists,
+    _ => context.l10n.localizedApiError(error),
+  };
+
+  Future<void> _handleDetailsUpdateFailure(
+    StoreApplicationDetailsUpdateException error,
+  ) async {
+    final status = error.store.status.isEmpty
+        ? 'APPLICATION'
+        : error.store.status;
+    final shouldRetry = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.storeApplicationDetailsNotSaved),
+        content: Text(
+          context.l10n.storeApplicationPartialFailure(
+            status,
+            '${error.cause.statusCode ?? 'unknown'}',
+            error.cause.code ?? 'unknown',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.later),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.retry),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (shouldRetry != true) {
+      context.goBack(error.store);
+      return;
+    }
+
+    try {
+      final repository = context.read<BusinessRepository>();
+      final store = await repository.createStoreApplication(
+        repository.currentDraft ?? widget.draft,
+      );
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.55),
+        builder: (context) => _ApplicationAcceptedSheet(store: store),
+      );
+      if (mounted) context.goBack(store);
+    } on StoreApplicationDetailsUpdateException catch (retryError) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.l10n.storeApplicationPartialFailure(
+              retryError.store.status.isEmpty
+                  ? 'APPLICATION'
+                  : retryError.store.status,
+              '${retryError.cause.statusCode ?? 'unknown'}',
+              retryError.cause.code ?? 'unknown',
+            ),
+          ),
+        ),
+      );
+      context.goBack(retryError.store);
+    } on ApiException catch (retryError) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_localizedStoreError(retryError))));
+      context.goBack(error.store);
+    }
+  }
+
+  void _logSubmissionFailure(Object error, StackTrace stackTrace) {
+    if (!kDebugMode) return;
+    debugPrint('[StoreApplication] Submission failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
 }
 
@@ -354,23 +584,30 @@ class _FloatingField extends StatefulWidget {
   const _FloatingField({
     required this.controller,
     required this.label,
-    this.isRequired = false,
     this.keyboardType,
     this.inputFormatters,
+    this.isRequired = false,
     this.country,
     this.onCountryChanged,
+    this.readOnly = false,
+    this.onTap,
+    this.trailing,
   });
 
   final TextEditingController controller;
   final String label;
-  final bool isRequired;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final bool isRequired;
   final PhoneCountry? country;
   final ValueChanged<PhoneCountry>? onCountryChanged;
+  final bool readOnly;
+  final VoidCallback? onTap;
+  final Widget? trailing;
 
   static double get normalHeight => 45.h;
   static double get activeHeight => 63.h;
+  static double get activePhoneHeight => 88.h;
 
   @override
   State<_FloatingField> createState() => _FloatingFieldState();
@@ -463,16 +700,12 @@ class _FloatingFieldState extends State<_FloatingField> {
     final active = _isActive;
     final country = widget.country;
     final isPhone = country != null;
-    const star = TextSpan(
-      text: ' *',
-      style: TextStyle(color: Colors.red),
-    );
-
     final input = TextField(
       controller: widget.controller,
       focusNode: _focusNode,
       keyboardType: widget.keyboardType,
       inputFormatters: widget.inputFormatters,
+      readOnly: widget.readOnly,
       maxLines: 1,
       style: AppTextStyle.primaryText.copyWith(
         color: Colors.white,
@@ -496,12 +729,30 @@ class _FloatingFieldState extends State<_FloatingField> {
                 style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
               )
             : active
-            ? null
+            ? Text.rich(
+                TextSpan(
+                  text: widget.label,
+                  style: AppTextStyle.mutedText.copyWith(fontSize: 11.sp),
+                  children: [
+                    if (widget.isRequired)
+                      const TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                  ],
+                ),
+              )
             : Text.rich(
                 TextSpan(
                   text: widget.label,
                   style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
-                  children: [if (widget.isRequired) star],
+                  children: [
+                    if (widget.isRequired)
+                      const TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                  ],
                 ),
               ),
       ),
@@ -509,12 +760,14 @@ class _FloatingFieldState extends State<_FloatingField> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _focusNode.requestFocus(),
+      onTap: widget.onTap ?? () => _focusNode.requestFocus(),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         height: active
-            ? _FloatingField.activeHeight
+            ? isPhone
+                  ? _FloatingField.activePhoneHeight
+                  : _FloatingField.activeHeight
             : _FloatingField.normalHeight,
         padding: EdgeInsets.symmetric(horizontal: 12.w),
         decoration: BoxDecoration(
@@ -530,7 +783,6 @@ class _FloatingFieldState extends State<_FloatingField> {
                 TextSpan(
                   text: widget.label,
                   style: AppTextStyle.mutedText.copyWith(fontSize: 11.sp),
-                  children: [if (widget.isRequired) star],
                 ),
               ),
               2.height,
@@ -544,7 +796,12 @@ class _FloatingFieldState extends State<_FloatingField> {
                 ],
               )
             else
-              input,
+              Row(
+                children: [
+                  Expanded(child: input),
+                  ?widget.trailing,
+                ],
+              ),
           ],
         ),
       ),

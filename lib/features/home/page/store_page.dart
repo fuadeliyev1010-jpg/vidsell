@@ -1,25 +1,39 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/core/widgets/app_icon_button.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
+import 'package:vidsell/core/services/listing_refresh_notifier.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/discover/bloc/following_cubit.dart';
+import 'package:vidsell/features/discover/models/category_item.dart';
 import 'package:vidsell/features/discover/models/engagement_item.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
 import 'package:vidsell/features/discover/widgets/product_card.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
-import 'package:vidsell/features/messages/pages/chat_detail_page.dart';
+import 'package:vidsell/features/home/utils/seller_listings.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
-import 'package:vidsell/models/enums/product_status.dart';
+import 'package:vidsell/models/enums/report_reason.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/social/report_request.dart';
 import 'package:vidsell/models/store/public_store_profile.dart';
+import 'package:vidsell/models/store/store_phone_number.dart';
+
+enum SellerProfileMode { store, individual }
 
 class StorePage extends StatefulWidget {
   const StorePage({
@@ -27,12 +41,14 @@ class StorePage extends StatefulWidget {
     required this.storeName,
     this.sellerId,
     this.sellerAvatar,
+    this.sellerFullName,
     this.sellerType,
   });
 
   final String storeName;
   final String? sellerId;
   final String? sellerAvatar;
+  final String? sellerFullName;
   final SellerType? sellerType;
 
   @override
@@ -44,32 +60,52 @@ class _StorePageState extends State<StorePage> {
   late final BusinessRepository _businessRepository;
   List<Product> _listings = const [];
   PublicStoreProfile? _profile;
-  bool _isIndividual = false;
   bool _isLoadingProfile = true;
   bool _isLoadingListings = true;
   bool _isBlocked = false;
+  bool _hoursExpanded = false;
   Object? _profileError;
   Object? _listingsError;
 
-  String get _displayName =>
-      _nonEmpty(_profile?.storeName) ??
-      _nonEmpty(_profile?.fullName) ??
-      widget.storeName;
+  SellerProfileMode get _profileMode => _profile?.storeStatus == 'ACTIVE'
+      ? SellerProfileMode.store
+      : SellerProfileMode.individual;
 
   @override
   void initState() {
     super.initState();
     _homeRepository = context.read<HomeRepository>();
     _businessRepository = context.read<BusinessRepository>();
-    _isIndividual = widget.sellerType == SellerType.individual;
-    if (_isIndividual) _isLoadingProfile = false;
+    ListingRefreshNotifier.instance.addListener(_refreshListings);
+    _loadProfile();
     _loadListings();
-    if (!_isIndividual) _loadProfile();
+  }
+
+  void _refreshListings() => _loadListings();
+
+  @override
+  void dispose() {
+    ListingRefreshNotifier.instance.removeListener(_refreshListings);
+    super.dispose();
   }
 
   String? _nonEmpty(String? value) {
     final text = value?.trim();
     return text == null || text.isEmpty ? null : text;
+  }
+
+  String _displayName(BuildContext context) {
+    if (_profileMode == SellerProfileMode.store) {
+      return _nonEmpty(_profile?.storeName) ??
+          _nonEmpty(widget.storeName) ??
+          '';
+    }
+    return _nonEmpty(_profile?.fullName) ??
+        _nonEmpty(widget.sellerFullName) ??
+        (widget.sellerType == SellerType.individual
+            ? _nonEmpty(widget.storeName)
+            : null) ??
+        context.l10n.individualSellerLabel;
   }
 
   Future<void> _loadProfile() async {
@@ -92,12 +128,12 @@ class _StorePageState extends State<StorePage> {
       if (!mounted) return;
       setState(() {
         _profile = profile;
-        _isIndividual = profile == null;
         _isLoadingProfile = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        _profile = null;
         _profileError = error;
         _isLoadingProfile = false;
       });
@@ -116,51 +152,85 @@ class _StorePageState extends State<StorePage> {
 
     setState(() {
       _isLoadingListings = true;
+      _listings = const [];
       _listingsError = null;
     });
     try {
-      final listings = <Product>[];
-      var pageNumber = 1;
-      var isLastPage = false;
-      do {
-        final page = await _homeRepository.fetchListings(
-          page: pageNumber,
-          size: 50,
-          sellerId: sellerId,
+      final listings = await _fetchStorefrontListings(sellerId);
+      if (!mounted) return;
+      setState(() {
+        _listings = retainActiveProducts(listings);
+        _isLoadingListings = false;
+      });
+    } catch (storefrontError) {
+      if (kDebugMode) {
+        debugPrint(
+          'Storefront products unavailable for $sellerId; '
+          'using seller-filtered products: $storefrontError',
         );
-        listings.addAll(
-          page.items
-              .map((item) => item.product)
-              .whereType<Product>()
-              .where((product) => product.status == ProductStatus.active),
-        );
-        isLastPage = page.last;
-        if (!isLastPage &&
-            (page.page != pageNumber - 1 || pageNumber >= page.totalPages)) {
-          throw StateError(
-            'Seller listing pagination returned an invalid page.',
-          );
-        }
-        pageNumber++;
-      } while (!isLastPage);
+      }
+      try {
+        final listings = await _fetchSellerFilteredListings(sellerId);
+        if (!mounted) return;
+        setState(() {
+          _listings = retainActiveProducts(listings);
+          _isLoadingListings = false;
+        });
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _listingsError = error;
+          _isLoadingListings = false;
+        });
+      }
+    }
+  }
 
-      if (!mounted) return;
-      setState(() {
-        _listings = listings;
-        _isLoadingListings = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _listingsError = error;
-        _isLoadingListings = false;
-      });
+  Future<List<Product>> _fetchStorefrontListings(String sellerId) async {
+    final listings = <Product>[];
+    var pageNumber = 1;
+    while (true) {
+      final page = await _businessRepository.fetchPublicStoreProductPage(
+        sellerId,
+        page: pageNumber,
+      );
+      listings.addAll(page.items);
+      if (page.last || page.items.isEmpty || pageNumber >= page.totalPages) {
+        return listings;
+      }
+      pageNumber++;
+    }
+  }
+
+  Future<List<Product>> _fetchSellerFilteredListings(String sellerId) async {
+    final listings = <Product>[];
+    var pageNumber = 1;
+    while (true) {
+      final page = await _homeRepository.fetchListings(
+        page: pageNumber,
+        size: 50,
+        sellerId: sellerId,
+      );
+      listings.addAll(
+        page.items.map((item) => item.product).whereType<Product>(),
+      );
+      if (page.last) return listings;
+      if (page.page != pageNumber - 1 || pageNumber >= page.totalPages) {
+        throw StateError('Seller listing pagination returned an invalid page.');
+      }
+      pageNumber++;
     }
   }
 
   Future<void> _toggleFollowing() async {
     final sellerId = widget.sellerId;
-    if (sellerId == null || sellerId.isEmpty || _isIndividual) return;
+    final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+    if (sellerId == null ||
+        sellerId.isEmpty ||
+        isOwnSeller(currentUserId, sellerId) ||
+        _profileMode != SellerProfileMode.store) {
+      return;
+    }
     final following = context.read<FollowingCubit>();
     try {
       await following.toggle(
@@ -168,42 +238,83 @@ class _StorePageState extends State<StorePage> {
         enabled: !following.isFollowing(sellerId),
         item: EngagementItem(
           id: sellerId,
-          title: _displayName,
-          imageUrl: _profile?.avatarUrl ?? widget.sellerAvatar,
-          subtitle: _displayName,
+          title: _displayName(context),
+          imageUrl: _profile?.logoUrl,
+          subtitle: _displayName(context),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
   Future<void> _toggleBlocked() async {
     final sellerId = widget.sellerId;
-    if (sellerId == null || sellerId.isEmpty) return;
+    final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+    if (sellerId == null ||
+        sellerId.isEmpty ||
+        isOwnSeller(currentUserId, sellerId)) {
+      return;
+    }
     try {
-      await context.read<EngagementRepository>().blockUser(sellerId);
-      if (mounted) setState(() => _isBlocked = true);
+      final shouldBlock = !_isBlocked;
+      final repository = context.read<EngagementRepository>();
+      if (shouldBlock) {
+        await repository.blockUser(sellerId);
+      } else {
+        await repository.unblockUser(sellerId);
+      }
+      if (mounted) setState(() => _isBlocked = shouldBlock);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  Future<void> _reportUser() async {
+    final sellerId = widget.sellerId;
+    final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+    if (sellerId == null ||
+        sellerId.isEmpty ||
+        isOwnSeller(currentUserId, sellerId)) {
+      return;
+    }
+    try {
+      await context.read<EngagementRepository>().reportUser(
+        userId: sellerId,
+        request: const ReportRequest(reason: ReportReason.other),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.userReportSubmitted)),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentUserId = context.select<AuthBloc, String?>(
+      (bloc) => bloc.state.session?.user.id,
+    );
+    final isOwnProfile = isOwnSeller(currentUserId, widget.sellerId);
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _buildTopBar(context),
+            _buildTopBar(isOwnProfile: isOwnProfile),
             Expanded(
               child: _isBlocked
                   ? Center(child: Text(context.l10n.blockedSeller))
@@ -225,33 +336,26 @@ class _StorePageState extends State<StorePage> {
                               child: Text(context.l10n.homeLoadError),
                             ),
                           ],
-                          16.height,
-                          _buildActionButtons(),
-                          if (_isIndividual) ...[
+                          if (!isOwnProfile &&
+                              widget.sellerId?.isNotEmpty == true) ...[
                             16.height,
-                            _buildIndividualListingCount(),
-                          ] else if (_profile != null) ...[
-                            if (_hasStats) ...[16.height, _buildStatsRow()],
+                            _buildActionButtons(isOwnProfile: isOwnProfile),
+                          ],
+                          if (_hasStats) ...[16.height, _buildStatsRow()],
+                          if (_profileMode == SellerProfileMode.store) ...[
+                            if (_hasInfoRows) ...[
+                              16.height,
+                              _buildInfoCard(isOwnProfile: isOwnProfile),
+                            ],
                             if (_nonEmpty(_profile?.description) != null) ...[
                               16.height,
-                              _buildDescription(_profile!.description!.trim()),
-                            ],
-                            if (_hasWorkingHours) ...[
-                              16.height,
-                              _buildWorkingHours(),
+                              _buildAbout(_profile!.description!.trim()),
                             ],
                           ],
-                          20.height,
-                          Text(
-                            context.l10n.storeListings,
-                            style: AppTextStyle.primaryText.copyWith(
-                              color: Colors.white,
-                              fontSize: 15.sp,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          14.height,
-                          _buildListingsGrid(),
+                          if (_showListingsSection) ...[
+                            20.height,
+                            _buildListingsSection(isOwnProfile: isOwnProfile),
+                          ],
                           24.height,
                         ],
                       ),
@@ -264,18 +368,42 @@ class _StorePageState extends State<StorePage> {
     );
   }
 
+  int? get _listingCount {
+    if (widget.sellerId?.isNotEmpty != true ||
+        _isLoadingListings ||
+        _listingsError != null) {
+      return null;
+    }
+    return _listings.length;
+  }
+
   bool get _hasStats =>
-      _profile?.products != null ||
+      _listingCount != null ||
       _profile?.followers != null ||
       _profile?.views != null;
 
   bool get _hasWorkingHours =>
-      _profile?.open24Hours == true ||
-      _nonEmpty(_profile?.opensAt) != null ||
-      _nonEmpty(_profile?.closesAt) != null ||
-      (_profile?.workingHours.isNotEmpty ?? false);
+      _profileMode == SellerProfileMode.store &&
+      (_profile?.open24Hours == true ||
+          _profile?.isOpen != null ||
+          _nonEmpty(_profile?.opensAt) != null ||
+          _nonEmpty(_profile?.closesAt) != null ||
+          (_profile?.workingHours.isNotEmpty ?? false));
 
-  Widget _buildTopBar(BuildContext context) {
+  bool get _hasInfoRows =>
+      _profileMode == SellerProfileMode.store &&
+      (_nonEmpty(_profile?.address) != null ||
+          _nonEmpty(_profile?.legalTitle) != null ||
+          _nonEmpty(_profile?.city) != null ||
+          (_profile?.phoneNumbers.isNotEmpty ?? false) ||
+          _nonEmpty(_profile?.contactEmail) != null ||
+          _nonEmpty(_profile?.shortNumber) != null ||
+          _hasWorkingHours);
+
+  bool get _showListingsSection =>
+      _isLoadingListings || _listingsError != null || _listings.isNotEmpty;
+
+  Widget _buildTopBar({required bool isOwnProfile}) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
       child: Row(
@@ -293,56 +421,80 @@ class _StorePageState extends State<StorePage> {
             ),
           ),
           const Spacer(),
-          AppIconButton(
-            width: 24.w,
-            height: 24.h,
-            radius: 100.r,
-            iconPath: 'assets/icons/qlementine-icons_menu-dots-16.svg',
-            backgroundColor: AppColor.primaryColor.withValues(alpha: 0.4),
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              backgroundColor: const Color(0xFF151921),
-              builder: (sheetContext) => SafeArea(
-                child: ListTile(
-                  leading: const Icon(Icons.block, color: Colors.white),
-                  title: Text(
-                    context.l10n.blockUser,
-                    style: AppTextStyle.primaryText.copyWith(
-                      color: Colors.white,
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _toggleBlocked();
-                  },
-                ),
-              ),
+          if (!isOwnProfile)
+            AppIconButton(
+              width: 24.w,
+              height: 24.h,
+              radius: 100.r,
+              iconPath: 'assets/icons/qlementine-icons_menu-dots-16.svg',
+              backgroundColor: AppColor.primaryColor.withValues(alpha: 0.4),
+              onPressed: _showUserActions,
             ),
-          ),
+          // TODO(api): There is no public-store sharing endpoint.
         ],
       ),
     );
   }
 
+  void _showUserActions() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF151921),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                _isBlocked ? Icons.person_add_alt_1 : Icons.block,
+                color: Colors.white,
+              ),
+              title: Text(
+                _isBlocked ? context.l10n.unblockUser : context.l10n.blockUser,
+                style: AppTextStyle.primaryText.copyWith(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _toggleBlocked();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined, color: Colors.white),
+              title: Text(
+                context.l10n.reportUser,
+                style: AppTextStyle.primaryText.copyWith(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _reportUser();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCoverAndAvatar() {
-    final banner = _profile?.bannerUrl;
-    final avatar =
-        _profile?.avatarUrl ?? _profile?.logoUrl ?? widget.sellerAvatar;
+    final isStore = _profileMode == SellerProfileMode.store;
+    final bannerUrl = isStore ? _nonEmpty(_profile?.bannerUrl) : null;
+    final avatarUrl = isStore
+        ? _nonEmpty(_profile?.logoUrl)
+        : _nonEmpty(_profile?.avatarUrl ?? widget.sellerAvatar);
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          height: 110.h,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C222E),
-            borderRadius: BorderRadius.circular(12.r),
-            image: banner == null
-                ? null
-                : DecorationImage(
-                    image: NetworkImage(banner),
-                    fit: BoxFit.cover,
-                    onError: (_, _) {},
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12.r),
+          child: SizedBox(
+            height: 110.h,
+            width: double.infinity,
+            child: bannerUrl == null
+                ? const ColoredBox(color: Color(0xFF1C222E))
+                : _buildProfileImage(
+                    bannerUrl,
+                    BoxFit.cover,
+                    const ColoredBox(color: Color(0xFF1C222E)),
                   ),
           ),
         ),
@@ -350,48 +502,105 @@ class _StorePageState extends State<StorePage> {
           bottom: -28.h,
           left: 8.w,
           child: Container(
-            width: 64.w,
-            height: 64.h,
+            width: 68.w,
+            height: 68.h,
             decoration: BoxDecoration(
               color: const Color(0xFF252C39),
               borderRadius: BorderRadius.circular(12.r),
               border: Border.all(color: AppColor.primaryColor, width: 3.w),
-              image: avatar == null
-                  ? null
-                  : DecorationImage(
-                      image: NetworkImage(avatar),
-                      fit: BoxFit.cover,
-                      onError: (_, _) {},
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(9.r),
+              child: avatarUrl == null
+                  ? Icon(
+                      isStore ? Icons.storefront : Icons.person_outline,
+                      color: Colors.white54,
+                      size: 30.sp,
+                    )
+                  : _buildProfileImage(
+                      avatarUrl,
+                      BoxFit.cover,
+                      Icon(
+                        isStore ? Icons.storefront : Icons.person_outline,
+                        color: Colors.white54,
+                        size: 30.sp,
+                      ),
                     ),
             ),
-            child: avatar == null
-                ? Icon(
-                    _isIndividual ? Icons.person_outline : Icons.storefront,
-                    color: Colors.white54,
-                    size: 28.sp,
-                  )
-                : null,
           ),
         ),
       ],
     );
   }
 
+  String? _mediaUrl(String? value) {
+    if (_nonEmpty(value) == null) return null;
+    return resolveMediaUrl(value) ?? value;
+  }
+
+  Widget _buildProfileImage(String path, BoxFit fit, Widget fallback) {
+    final uri = Uri.tryParse(path);
+    final isAbsolutePath =
+        RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path) ||
+        (path.startsWith('/') && uri?.scheme == null);
+    final file = uri?.scheme == 'file'
+        ? File.fromUri(uri!)
+        : isAbsolutePath && File(path).existsSync()
+        ? File(path)
+        : null;
+    if (file != null) {
+      return Image.file(file, fit: fit, errorBuilder: (_, _, _) => fallback);
+    }
+    return Image.network(
+      _mediaUrl(path) ?? path,
+      fit: fit,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
+
   Widget _buildProfileHeader() {
+    final isStore = _profileMode == SellerProfileMode.store;
+    final category = isStore ? _localizedCategory(context) : null;
+    final name = _displayName(context);
     return Padding(
       padding: EdgeInsets.only(left: 8.w, top: 32.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _displayName,
-            style: AppTextStyle.primaryText.copyWith(
-              color: Colors.white,
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w700,
+          if (isStore)
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: name),
+                  if (category != null)
+                    TextSpan(
+                      text: ' · $category',
+                      style: AppTextStyle.primaryText.copyWith(
+                        color: Colors.white60,
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.primaryText.copyWith(
+                color: Colors.white,
+                fontSize: 18.sp,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          else
+            Text(
+              name,
+              style: AppTextStyle.primaryText.copyWith(
+                color: Colors.white,
+                fontSize: 18.sp,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-          if (_isIndividual)
+          if (!isStore && name != context.l10n.individualSellerLabel)
             Padding(
               padding: EdgeInsets.only(top: 4.h),
               child: Text(
@@ -401,26 +610,31 @@ class _StorePageState extends State<StorePage> {
                   fontSize: 13.sp,
                 ),
               ),
-            )
-          else if (_nonEmpty(_profile?.category) != null)
-            Padding(
-              padding: EdgeInsets.only(top: 4.h),
-              child: Text(
-                _profile!.category!,
-                style: AppTextStyle.primaryText.copyWith(
-                  color: Colors.white60,
-                  fontSize: 13.sp,
-                ),
-              ),
             ),
         ],
       ),
     );
   }
 
-  Widget _buildActionButtons() {
+  String? _localizedCategory(BuildContext context) {
+    final codes = _profile?.categories.isNotEmpty == true
+        ? _profile!.categories
+        : [_nonEmpty(_profile?.category)].whereType<String>().toList();
+    final labels = codes
+        .map((code) {
+          final category = CategoryItem.categories
+              .where((item) => item.apiCode == code.toUpperCase())
+              .firstOrNull;
+          return category?.localizedLabel(context.l10n);
+        })
+        .whereType<String>()
+        .toList(growable: false);
+    return labels.isEmpty ? null : labels.join(', ');
+  }
+
+  Widget _buildActionButtons({required bool isOwnProfile}) {
     final sellerId = widget.sellerId;
-    final showFollow = !_isIndividual && _profile != null;
+    final showFollow = !isOwnProfile && _profileMode == SellerProfileMode.store;
     final isFollowing =
         showFollow &&
         sellerId != null &&
@@ -447,13 +661,13 @@ class _StorePageState extends State<StorePage> {
         ],
         Expanded(
           child: AppButton(
-            text: 'Mesaj yaz',
-            onPressed: () => context.goTo(
-              ChatDetailPage(
-                userName: _displayName,
-                userAvatar: _profile?.avatarUrl ?? widget.sellerAvatar,
-                sellerId: widget.sellerId,
-              ),
+            text: context.l10n.sellerMessage,
+            onPressed: () => openChat(
+              context,
+              otherUserId: widget.sellerId ?? '',
+              otherUserName: _displayName(context),
+              otherUserAvatar: _profile?.avatarUrl ?? widget.sellerAvatar,
+              sellerIsStore: _profileMode == SellerProfileMode.store,
             ),
             color: Colors.transparent,
             textColor: AppColor.activeColor,
@@ -467,18 +681,10 @@ class _StorePageState extends State<StorePage> {
     );
   }
 
-  Widget _buildIndividualListingCount() => Text(
-    '${_listings.length} ${context.l10n.listingCount}',
-    style: AppTextStyle.primaryText.copyWith(
-      color: Colors.white70,
-      fontSize: 13.sp,
-    ),
-  );
-
   Widget _buildStatsRow() {
     final entries = <(int, String)>[
-      if (_profile?.products case final int products)
-        (products, context.l10n.listingCount),
+      if (_listingCount case final int count)
+        (count, context.l10n.listingCount),
       if (_profile?.followers case final int followers)
         (followers, context.l10n.followers),
       if (_profile?.views case final int views) (views, context.l10n.views),
@@ -521,86 +727,313 @@ class _StorePageState extends State<StorePage> {
     ),
   );
 
-  Widget _buildDescription(String text) => Container(
-    width: double.infinity,
-    padding: EdgeInsets.all(12.w),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(12.r),
-    ),
-    child: Text(
-      text,
-      style: AppTextStyle.primaryText.copyWith(
-        color: Colors.white70,
-        fontSize: 13.sp,
-        height: 1.4,
-      ),
-    ),
-  );
-
-  Widget _buildWorkingHours() {
+  Widget _buildInfoCard({required bool isOwnProfile}) {
     final profile = _profile!;
-    final values = <String>[];
-    if (profile.open24Hours == true) {
-      values.add('24/7');
-    } else {
-      final opens = _nonEmpty(profile.opensAt);
-      final closes = _nonEmpty(profile.closesAt);
-      if (opens != null || closes != null) {
-        values.add([opens, closes].whereType<String>().join(' – '));
-      }
-      for (final hour in profile.workingHours) {
-        final day = _nonEmpty(hour['day']?.toString());
-        final start = _nonEmpty(hour['opens']?.toString());
-        final end = _nonEmpty(hour['closes']?.toString());
-        final schedule = [start, end].whereType<String>().join(' – ');
-        if (day != null && schedule.isNotEmpty) values.add('$day: $schedule');
-      }
-    }
-    if (values.isEmpty) return const SizedBox.shrink();
-    return Text(
-      values.join('\n'),
-      style: AppTextStyle.primaryText.copyWith(
-        color: Colors.white60,
-        fontSize: 12.sp,
+    final address = [
+      _nonEmpty(profile.city),
+      _nonEmpty(profile.address),
+    ].whereType<String>().join(', ');
+    final rows =
+        <({IconData icon, String label, String value, VoidCallback? onTap})>[
+          if (address.isNotEmpty)
+            (
+              icon: Icons.location_on_outlined,
+              label: context.l10n.storeAddress,
+              value: address,
+              onTap: null,
+            ),
+          if (_nonEmpty(profile.legalTitle) case final String legalTitle)
+            (
+              icon: Icons.business_outlined,
+              label: context.l10n.legalTitle,
+              value: legalTitle,
+              onTap: null,
+            ),
+          for (final phone in profile.phoneNumbers)
+            (
+              icon: Icons.call_outlined,
+              label: context.l10n.phone,
+              value: '${phone.countryCode} ${phone.phoneNumber}',
+              onTap: isOwnProfile ? null : () => _callStorePhone(phone),
+            ),
+          if (_nonEmpty(profile.contactEmail) case final String email)
+            (
+              icon: Icons.email_outlined,
+              label: context.l10n.email,
+              value: email,
+              onTap: null,
+            ),
+          if (_nonEmpty(profile.shortNumber) case final String shortNumber)
+            (
+              icon: Icons.dialpad_outlined,
+              label: context.l10n.shortNumber,
+              value: shortNumber,
+              onTap: null,
+            ),
+        ];
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14.r),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            for (final row in rows)
+              _buildInfoRow(row.icon, row.label, row.value, onTap: row.onTap),
+            if (_hasWorkingHours) _buildWorkingHoursRow(profile),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildListingsGrid() {
-    if (_isLoadingListings) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_listingsError != null) {
-      return Center(
-        child: TextButton(
-          onPressed: _loadListings,
-          child: Text(context.l10n.homeLoadError, textAlign: TextAlign.center),
+  Widget _buildInfoRow(
+    IconData icon,
+    String label,
+    String value, {
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: EdgeInsets.symmetric(vertical: 10.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppColor.activeColor, size: 20.sp),
+          10.width,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+                ),
+                3.height,
+                Text(
+                  value,
+                  style: AppTextStyle.primaryText.copyWith(
+                    color: Colors.white,
+                    fontSize: 14.sp,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _callStorePhone(StorePhoneNumber phone) async {
+    await callResolvedSeller(
+      context,
+      ResolvedSellerPhones(phones: [phone], isStore: true),
+      sellerId: widget.sellerId,
+    );
+  }
+
+  Widget _buildWorkingHoursRow(PublicStoreProfile profile) {
+    final rows = _localizedWorkingHours(profile);
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.only(left: 30.w, bottom: 8.h),
+        initiallyExpanded: _hoursExpanded,
+        onExpansionChanged: (expanded) =>
+            setState(() => _hoursExpanded = expanded),
+        leading: Icon(
+          Icons.access_time,
+          color: AppColor.activeColor,
+          size: 20.sp,
         ),
-      );
-    }
-    if (_listings.isEmpty) {
-      return Center(
-        child: Text(
-          context.l10n.noResults,
-          style: AppTextStyle.primaryText.copyWith(
-            color: AppColor.secondaryTextColor,
-            fontSize: 13.sp,
+        title: Text(
+          context.l10n.workHours,
+          style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+        ),
+        subtitle: Padding(
+          padding: EdgeInsets.only(top: 3.h),
+          child: Text(
+            _businessHoursSummary(profile),
+            style: AppTextStyle.primaryText.copyWith(
+              color: Colors.white,
+              fontSize: 14.sp,
+            ),
           ),
         ),
-      );
-    }
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12.w,
-        mainAxisSpacing: 12.h,
-        childAspectRatio: 0.62,
+        children: [
+          for (final row in rows)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 3.h),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      row.$1,
+                      style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+                    ),
+                  ),
+                  Text(
+                    row.$2,
+                    style: AppTextStyle.primaryText.copyWith(
+                      color: Colors.white,
+                      fontSize: 12.sp,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
-      itemCount: _listings.length,
-      itemBuilder: (context, index) => ProductCard(product: _listings[index]),
+    );
+  }
+
+  String _businessHoursSummary(PublicStoreProfile profile) {
+    if (profile.open24Hours == true) return context.l10n.open247;
+    final opens = _formatTime(_nonEmpty(profile.opensAt));
+    final closes = _formatTime(_nonEmpty(profile.closesAt));
+    if (profile.isOpen == false) {
+      return opens == null
+          ? context.l10n.storeClosed
+          : '${context.l10n.storeClosed} · ${context.l10n.storeOpensAt(opens)}';
+    }
+    if (profile.isOpen == true) {
+      return closes == null
+          ? context.l10n.openNow
+          : '${context.l10n.openNow} · ${context.l10n.openUntil(closes)}';
+    }
+    if (opens != null && closes != null) return '$opens – $closes';
+    if (opens != null) return context.l10n.storeOpensAt(opens);
+    if (closes != null) return context.l10n.openUntil(closes);
+    return context.l10n.workHours;
+  }
+
+  List<(String, String)> _localizedWorkingHours(PublicStoreProfile profile) {
+    final rows = <(String, String)>[];
+    for (final hour in profile.workingHours) {
+      final day = _localizedDay(context, hour['day']?.toString());
+      if (day == null) continue;
+      final opens = _formatTime(_nonEmpty(hour['opens']?.toString()));
+      final closes = _formatTime(_nonEmpty(hour['closes']?.toString()));
+      final schedule = [opens, closes].whereType<String>().join(' – ');
+      if (schedule.isNotEmpty) rows.add((day, schedule));
+    }
+    return rows;
+  }
+
+  String? _localizedDay(BuildContext context, String? rawDay) {
+    final day = rawDay
+        ?.trim()
+        .toLowerCase()
+        .replaceAll('.', '')
+        .replaceAll('-', ' ');
+    if (day == null || day.isEmpty) return null;
+    final l10n = context.l10n;
+    return switch (day) {
+      'monday' ||
+      'mon' ||
+      'pazartesi' ||
+      'bazar ertəsi' ||
+      'bazar ertesi' => l10n.weekdayMonday,
+      'tuesday' ||
+      'tue' ||
+      'tues' ||
+      'salı' ||
+      'çərşənbə axşamı' => l10n.weekdayTuesday,
+      'wednesday' || 'wed' || 'çarşamba' || 'çərşənbə' => l10n.weekdayWednesday,
+      'thursday' ||
+      'thu' ||
+      'thur' ||
+      'thurs' ||
+      'perşembe' ||
+      'cümə axşamı' => l10n.weekdayThursday,
+      'friday' || 'fri' || 'cuma' || 'cümə' => l10n.weekdayFriday,
+      'saturday' || 'sat' || 'cumartesi' || 'şənbə' => l10n.weekdaySaturday,
+      'sunday' || 'sun' || 'pazar' || 'bazar' => l10n.weekdaySunday,
+      _ => null,
+    };
+  }
+
+  String? _formatTime(String? value) {
+    if (value == null) return null;
+    final parts = value.split(':');
+    return parts.length >= 2 ? '${parts[0]}:${parts[1]}' : value;
+  }
+
+  Widget _buildAbout(String description) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.all(12.w),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(14.r),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.accountAbout,
+          style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+        ),
+        4.height,
+        Text(
+          description,
+          style: AppTextStyle.primaryText.copyWith(
+            color: Colors.white,
+            fontSize: 14.sp,
+            height: 1.4,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildListingsSection({required bool isOwnProfile}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.storeListings,
+          style: AppTextStyle.primaryText.copyWith(
+            color: Colors.white,
+            fontSize: 15.sp,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        14.height,
+        if (_isLoadingListings)
+          const Center(child: CircularProgressIndicator())
+        else if (_listingsError != null)
+          Center(
+            child: TextButton(
+              onPressed: _loadListings,
+              child: Text(
+                context.l10n.homeLoadError,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        else
+          GridView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            shrinkWrap: true,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12.w,
+              mainAxisSpacing: 12.h,
+              childAspectRatio: 0.62,
+            ),
+            itemCount: _listings.length,
+            itemBuilder: (context, index) => ProductCard(
+              product: _listings[index],
+              showFavoriteButton: !isOwnProfile,
+            ),
+          ),
+      ],
     );
   }
 }

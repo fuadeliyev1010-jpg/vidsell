@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/features/messages/model/conversation_model.dart';
 import 'package:vidsell/features/messages/pages/messages_pages.dart';
 import 'package:vidsell/features/messages/repositories/messaging_repository.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_service.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
 
 void main() {
@@ -14,16 +15,21 @@ void main() {
     tester,
   ) async {
     final repository = _PendingMessagingRepository();
+    final realtimeService = ChatRealtimeService.disabled();
+    addTearDown(realtimeService.dispose);
 
     await tester.pumpWidget(
-      RepositoryProvider<MessagingRepository>.value(
-        value: repository,
-        child: ScreenUtilInit(
-          designSize: const Size(800, 600),
-          builder: (_, _) => const MaterialApp(
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: MessagesPage(),
+      RepositoryProvider<ChatRealtimeService>.value(
+        value: realtimeService,
+        child: RepositoryProvider<MessagingRepository>.value(
+          value: repository,
+          child: ScreenUtilInit(
+            designSize: const Size(800, 600),
+            builder: (_, _) => const MaterialApp(
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: MessagesPage(),
+            ),
           ),
         ),
       ),

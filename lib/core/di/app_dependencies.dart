@@ -1,10 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/network/image_upload_repository.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/repositories/api_auth_repository.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
 import 'package:vidsell/features/auth/repositories/mock_auth_repository.dart';
+import 'package:vidsell/features/auth/repositories/api_device_repository.dart';
+import 'package:vidsell/features/auth/repositories/device_repository.dart';
 import 'package:vidsell/features/home/repositories/api_home_repository.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
 import 'package:vidsell/features/home/repositories/mock_home_repository.dart';
@@ -52,6 +56,10 @@ import 'package:vidsell/features/new_listing/repositories/promotion_repository.d
 import 'package:vidsell/features/messages/repositories/api_messaging_repository.dart';
 import 'package:vidsell/features/messages/repositories/messaging_repository.dart';
 import 'package:vidsell/features/messages/repositories/mock_messaging_repository.dart';
+import 'package:vidsell/features/cabinet/repositories/account_actions_repository.dart';
+import 'package:vidsell/features/cabinet/repositories/api_account_actions_repository.dart';
+import 'package:vidsell/features/cabinet/repositories/mock_account_actions_repository.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_service.dart';
 
 class AppDependencies {
   AppDependencies({AppConfig? config})
@@ -62,6 +70,18 @@ class AppDependencies {
     }
 
     apiClient = ApiClient(config: this.config, sessionStore: sessionStore);
+    featureFlags = FeatureFlags(apiClient);
+    accountActionsRepository = this.config.useMockBackend
+        ? MockAccountActionsRepository(sessionStore)
+        : ApiAccountActionsRepository(apiClient, sessionStore);
+    deviceRepository = ApiDeviceRepository(apiClient);
+    chatRealtimeService = ChatRealtimeService(
+      apiClient,
+      enabled: !this.config.useMockBackend,
+    );
+    imageUploadRepository = this.config.useMockBackend
+        ? MockImageUploadRepository()
+        : ApiImageUploadRepository(apiClient);
     final mockUserListings = this.config.useMockBackend
         ? MockUserListingRepository()
         : null;
@@ -100,7 +120,7 @@ class AppDependencies {
 
     walletRepository = this.config.useMockBackend
         ? MockWalletRepository.instance
-        : ApiWalletRepository(apiClient);
+        : ApiWalletRepository(apiClient, featureFlags: featureFlags);
 
     settingsRepository = this.config.useMockBackend
         ? MockSettingsRepository()
@@ -108,7 +128,7 @@ class AppDependencies {
 
     promotionRepository = this.config.useMockBackend
         ? MockPromotionRepository()
-        : ApiPromotionRepository(apiClient);
+        : ApiPromotionRepository(apiClient, featureFlags: featureFlags);
 
     paymentProvider = this.config.useMockBackend
         ? MockPaymentProvider()
@@ -120,7 +140,7 @@ class AppDependencies {
 
     cityRepository = this.config.useMockBackend
         ? MockCityRepository()
-        : ApiCityRepository(apiClient);
+        : const TurkishCityRepository();
 
     subcategoryRepository = this.config.useMockBackend
         ? MockSubcategoryRepository()
@@ -142,6 +162,11 @@ class AppDependencies {
   final AppConfig config;
   final SessionStore sessionStore;
   late final ApiClient apiClient;
+  late final FeatureFlags featureFlags;
+  late final AccountActionsRepository accountActionsRepository;
+  late final DeviceRepository deviceRepository;
+  late final ChatRealtimeService chatRealtimeService;
+  late final ImageUploadRepository imageUploadRepository;
   late final AuthRepository authRepository;
   late final HomeRepository homeRepository;
   late final ListingRepository listingRepository;

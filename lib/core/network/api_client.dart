@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/network/api_exception.dart';
+import 'package:vidsell/core/network/api_failure_logger.dart';
 import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
@@ -75,6 +76,11 @@ class ApiClient {
             message: apiError.error ?? apiError.messageKey,
             dioExceptionType: error.type,
           );
+          debugLogApiFailure(
+            error,
+            StackTrace.current,
+            rawBody: error.response?.data,
+          );
 
           if (error.response?.statusCode != 401) {
             return handler.next(error);
@@ -145,6 +151,7 @@ class ApiClient {
   Future<Map<String, dynamic>>? _enumCatalogFuture;
   int _enumCatalogRevision = 0;
   String _languageCode = 'tr';
+  VoidCallback? onMonetizationDisabled;
 
   String? get mediaOrigin => mediaOriginFromApiBaseUrl(_dio.options.baseUrl);
 
@@ -309,6 +316,43 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? queryParameters}) =>
       _request(() => _dio.get(path, queryParameters: queryParameters));
 
+  Future<Response<ResponseBody>> getEventStream(
+    String path, {
+    required CancelToken cancelToken,
+  }) async {
+    try {
+      return await _dio.get<ResponseBody>(
+        path,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          receiveTimeout: const Duration(seconds: 65),
+          headers: const {'Accept': 'text/event-stream'},
+        ),
+      );
+    } on DioException catch (error, stackTrace) {
+      final apiError = ApiError.fromResponse(
+        error.response?.data,
+        status: error.response?.statusCode,
+        fallbackCode: error.type.name,
+      );
+      if (apiError.code == 'MONETIZATION_DISABLED' &&
+          !error.requestOptions.path.endsWith('/features')) {
+        onMonetizationDisabled?.call();
+      }
+      debugLogApiFailure(error, stackTrace, rawBody: error.response?.data);
+      throw ApiException(
+        apiError.error ??
+            apiError.messageKey ??
+            'The request could not be completed.',
+        statusCode: error.response?.statusCode,
+        apiError: apiError,
+        underlyingType: error.type,
+        rawResponseBody: error.response?.data,
+      );
+    }
+  }
+
   Future<dynamic> post(String path, {Object? data}) =>
       _request(() => _dio.post(path, data: data));
 
@@ -328,16 +372,24 @@ class ApiClient {
 
   Future<dynamic> delete(String path) => _request(() => _dio.delete(path));
 
+  Future<dynamic> deleteWithBody(String path, {Object? data}) =>
+      _request(() => _dio.delete(path, data: data));
+
   Future<dynamic> _request(Future<Response<dynamic>> Function() request) async {
     try {
       final response = await request();
       return response.data;
-    } on DioException catch (error) {
+    } on DioException catch (error, stackTrace) {
       final apiError = ApiError.fromResponse(
         error.response?.data,
         status: error.response?.statusCode,
         fallbackCode: error.type.name,
       );
+      if (apiError.code == 'MONETIZATION_DISABLED' &&
+          !error.requestOptions.path.endsWith('/features')) {
+        onMonetizationDisabled?.call();
+      }
+      debugLogApiFailure(error, stackTrace, rawBody: error.response?.data);
       throw ApiException(
         apiError.error ??
             apiError.messageKey ??

@@ -20,6 +20,7 @@ import 'package:vidsell/features/discover/bloc/favorites_cubit.dart';
 import 'package:vidsell/features/discover/bloc/following_cubit.dart';
 import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/social/favorite_summary.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -33,8 +34,10 @@ class SelectedItemsPage extends StatefulWidget {
 class _SelectedItemsPageState extends State<SelectedItemsPage> {
   int _selectedTabIndex = 0;
   int _visibleFavoriteCount = 8;
+  bool _isLoadingInitialFavorites = false;
   late final EngagementRepository _repository;
   late Future<Object> _itemsFuture;
+  late Future<FavoriteSummary> _summaryFuture;
   StreamSubscription<Map<String, EngagementItem>>? _favoritesSubscription;
   StreamSubscription<Map<String, EngagementItem>>? _followingSubscription;
   AuthBloc? _authBloc;
@@ -50,6 +53,7 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
   void initState() {
     super.initState();
     _repository = context.read<EngagementRepository>();
+    _summaryFuture = _repository.fetchFavoriteSummary();
     _favoritesSubscription = context.read<FavoritesCubit>().stream.listen(
       _handleFavoritesChanged,
     );
@@ -86,6 +90,9 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
       _itemsFuture = Future<Object>.value(
         favorites.values.toList(growable: false).reversed.toList(),
       );
+      if (!_isLoadingInitialFavorites) {
+        _summaryFuture = _repository.fetchFavoriteSummary();
+      }
     });
   }
 
@@ -118,7 +125,14 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
 
   Future<Object> _loadFavorites() async {
     final cubit = context.read<FavoritesCubit>();
-    if (!cubit.isLoaded) await cubit.load();
+    if (!cubit.isLoaded) {
+      _isLoadingInitialFavorites = true;
+      try {
+        await cubit.load();
+      } finally {
+        _isLoadingInitialFavorites = false;
+      }
+    }
     return cubit.state.values.toList(growable: false).reversed.toList();
   }
 
@@ -141,6 +155,9 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
     if (!mounted) return;
     setState(() {
       _itemsFuture = _loadItems();
+      if (_selectedTabIndex == 0) {
+        _summaryFuture = _repository.fetchFavoriteSummary();
+      }
     });
   }
 
@@ -257,33 +274,38 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
                   Expanded(
                     child: SingleChildScrollView(
                       padding: EdgeInsets.symmetric(horizontal: 10.w),
-                      child: FutureBuilder<Object>(
-                        future: _itemsFuture,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          }
-                          if (snapshot.hasError) {
-                            return Center(
-                              child: TextButton(
-                                onPressed: _refreshItems,
-                                child: Text(snapshot.error.toString()),
-                              ),
-                            );
-                          }
-                          final items = snapshot.data;
-                          if (items is List && items.isNotEmpty) {
-                            return _buildItems(items);
-                          }
-                          return _selectedTabIndex == 1
-                              ? _buildSearchEmptyState()
-                              : _selectedTabIndex == 2
-                              ? _buildStoresEmptyState()
-                              : _buildEmptyState();
-                        },
+                      child: Column(
+                        children: [
+                          if (_selectedTabIndex == 0) _buildFavoriteSummary(),
+                          FutureBuilder<Object>(
+                            future: _itemsFuture,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting) {
+                                return const Center(
+                                  child: CircularProgressIndicator(),
+                                );
+                              }
+                              if (snapshot.hasError) {
+                                return Center(
+                                  child: TextButton(
+                                    onPressed: _refreshItems,
+                                    child: Text(snapshot.error.toString()),
+                                  ),
+                                );
+                              }
+                              final items = snapshot.data;
+                              if (items is List && items.isNotEmpty) {
+                                return _buildItems(items);
+                              }
+                              return _selectedTabIndex == 1
+                                  ? _buildSearchEmptyState()
+                                  : _selectedTabIndex == 2
+                                  ? _buildStoresEmptyState()
+                                  : _buildEmptyState();
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -296,6 +318,42 @@ class _SelectedItemsPageState extends State<SelectedItemsPage> {
       ),
     );
   }
+
+  Widget _buildFavoriteSummary() => FutureBuilder<FavoriteSummary>(
+    future: _summaryFuture,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => setState(
+              () => _summaryFuture = _repository.fetchFavoriteSummary(),
+            ),
+            child: Text(snapshot.error.toString()),
+          ),
+        );
+      }
+      if (!snapshot.hasData) return const SizedBox.shrink();
+      final summary = snapshot.data!;
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 8.h),
+          child: Text(
+            context.l10n.favoriteSummaryCounts(
+              summary.listings,
+              summary.searches,
+              summary.stores,
+            ),
+            style: AppTextStyle.primaryText.copyWith(
+              color: AppColor.secondaryTextColor,
+              fontSize: 12.sp,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _buildTabs() {
     return SizedBox(

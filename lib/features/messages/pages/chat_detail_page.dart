@@ -1,20 +1,35 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/features/messages/model/chat_message_model.dart';
 import 'package:vidsell/features/messages/model/conversation_model.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/features/messages/repositories/messaging_repository.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_event.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_service.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
+import 'package:vidsell/features/messages/utils/chat_conversation_lookup.dart';
+import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
+import 'package:vidsell/models/enums/report_reason.dart';
+import 'package:vidsell/models/social/report_request.dart';
+import 'package:vidsell/features/home/utils/seller_listings.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
 class ChatDetailPage extends StatefulWidget {
   final String? conversationId;
+  final ConversationModel? initialConversation;
   final String userName;
   final String? userAvatar;
   final String? sellerId;
+  final String? otherUserId;
+  final bool sellerIsStore;
   final String? listingId;
   final String? listingTitle;
   final String? listingImage;
@@ -24,10 +39,13 @@ class ChatDetailPage extends StatefulWidget {
   const ChatDetailPage({
     super.key,
     this.conversationId,
+    this.initialConversation,
     this.userName = 'Vidsell',
     this.userAvatar =
         'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200',
     this.sellerId,
+    this.otherUserId,
+    this.sellerIsStore = false,
     this.listingId,
     this.listingTitle,
     this.listingImage,
@@ -47,20 +65,50 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
   bool _isBlocked = false;
   bool _isLoading = true;
   bool _isSending = false;
+  bool _isOwnConversation = false;
   Object? _loadError;
   String? _conversationId;
+  String? _sendingMessageId;
+  bool _initialMessagePending = false;
+  int _localMessageSequence = 0;
   ConversationModel? _conversation;
   final Set<String> _selectedMessageIds = {};
+  final Map<String, Object> _failedMessageErrors = {};
   List<ChatMessageModel> _messages = [];
+  ResolvedSellerPhones _callResolution = const ResolvedSellerPhones(phones: []);
+  bool _isResolvingPhone = false;
+  late final ChatRealtimeService _realtimeService;
+  StreamSubscription<ChatRealtimeEvent>? _realtimeSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
+  Timer? _pollTimer;
+  bool _isPolling = false;
+  bool _pollErrorShown = false;
+
+  void _callOtherUser() {
+    callResolvedSeller(
+      context,
+      _callResolution,
+      sellerId: widget.otherUserId ?? widget.sellerId,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _conversationId = widget.conversationId;
+    _conversation = widget.initialConversation;
+    _realtimeService = context.read<ChatRealtimeService>();
+    _realtimeService.setActiveConversation(_conversationId);
+    _realtimeSubscription = _realtimeService.events.listen(_onRealtimeEvent);
+    _connectionSubscription = _realtimeService.connectionStates.listen((_) {
+      _updatePolling();
+    });
     final initialMessage = widget.initialMessage;
     if (initialMessage != null && initialMessage.isNotEmpty) {
       _messageController.text = initialMessage;
+      _initialMessagePending = initialMessage.trim().isNotEmpty;
     }
+    _updatePolling();
     _loadConversation();
   }
 
@@ -70,47 +118,124 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
       _loadError = null;
     });
     try {
+      final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+      final otherUserId = widget.otherUserId ?? widget.sellerId;
+      if (isOwnSeller(currentUserId, otherUserId)) {
+        if (!mounted) return;
+        setState(() {
+          _isOwnConversation = true;
+          _isLoading = false;
+        });
+        return;
+      }
       final repository = context.read<MessagingRepository>();
       var conversationId = _conversationId;
-      ConversationModel? conversation;
-      if (conversationId == null && widget.sellerId?.isNotEmpty == true) {
-        conversation = await repository.getOrCreateConversation(
-          participantId: widget.sellerId!,
-          listingId: widget.listingId,
-          participantName: widget.userName,
-          participantAvatar: widget.userAvatar,
-          listingTitle: widget.listingTitle,
-          listingImage: widget.listingImage,
-          listingPrice: widget.listingPrice,
+      ConversationModel? conversation = widget.initialConversation;
+      var lookupRule = conversationId == null
+          ? 'no-match'
+          : 'provided-conversation-id';
+      if (conversationId == null &&
+          otherUserId != null &&
+          otherUserId.isNotEmpty) {
+        final conversations = await repository.fetchConversations();
+        final match = findChatConversation(
+          conversations: conversations,
+          otherUserId: otherUserId,
+          productId: widget.listingId,
         );
-        conversationId = conversation.id;
+        conversation = match.conversation;
+        lookupRule = match.rule;
+        conversationId = conversation?.id;
       }
-      if (conversationId == null) {
-        throw StateError(
-          'A conversation ID or seller ID is required to open this chat.',
-        );
+      if (conversation != null &&
+          isOwnSeller(currentUserId, conversation.participantId)) {
+        if (!mounted) return;
+        setState(() {
+          _isOwnConversation = true;
+          _isLoading = false;
+        });
+        return;
       }
 
-      final messages = await repository.fetchMessages(conversationId);
-      await repository.markConversationRead(conversationId);
+      final messages = conversationId == null
+          ? const <ChatMessageModel>[]
+          : await repository.fetchMessages(conversationId);
+      debugPrint(
+        '[Chat] lookup=$lookupRule conversationId=${conversationId ?? 'none'}',
+      );
+      debugPrint(
+        '[Chat] conversationId=${conversationId ?? 'none'} '
+        'messagesLoaded=${messages.length}',
+      );
+      if (conversationId != null) {
+        await repository.markConversationRead(conversationId);
+      }
       if (!mounted) return;
       setState(() {
         _conversationId = conversationId;
         _conversation = conversation;
+        _isMuted = conversation?.muted ?? false;
         _messages = messages
             .map(
-              (message) =>
-                  message.isMe ? message : message.copyWith(isRead: true),
+              (message) => message.copyWith(
+                isMe:
+                    message.isMe ||
+                    message.senderId == currentUserId && currentUserId != null,
+                isRead:
+                    message.isMe ||
+                        message.senderId == currentUserId &&
+                            currentUserId != null
+                    ? message.isRead
+                    : true,
+              ),
             )
             .toList();
         _isLoading = false;
       });
+      _realtimeService.setActiveConversation(conversationId);
+      await _resolveCallPhones();
+      _updatePolling();
+      if (_initialMessagePending) {
+        _initialMessagePending = false;
+        await _sendMessage();
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loadError = error;
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _resolveCallPhones() async {
+    final conversation = _conversation;
+    final otherUserId =
+        conversation?.otherUser.id ?? widget.otherUserId ?? widget.sellerId;
+    if (conversation == null && otherUserId == null) return;
+    if (mounted) setState(() => _isResolvingPhone = true);
+    try {
+      final result = await resolveSellerPhones(
+        context,
+        directPhone: conversation?.otherUser.phoneDetails,
+        productId: conversation?.product?.id ?? widget.listingId,
+        otherUserId: otherUserId,
+        sellerIsStore: widget.sellerIsStore,
+      );
+      if (!mounted) return;
+      setState(() {
+        _callResolution = result;
+        _isResolvingPhone = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _callResolution = const ResolvedSellerPhones(phones: []);
+        _isResolvingPhone = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
@@ -135,33 +260,231 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
     });
   }
 
-  Future<void> _sendMessage() async {
-    final text = _messageController.text.trim();
-    final conversationId = _conversationId;
-    if (text.isEmpty || conversationId == null || _isSending) return;
+  Future<void> _sendMessage({String? retryMessageId}) async {
+    final retryMessage = retryMessageId == null
+        ? null
+        : _messages
+              .where((message) => message.id == retryMessageId)
+              .firstOrNull;
+    final text = retryMessage?.text ?? _messageController.text.trim();
+    if (text.isEmpty ||
+        text.runes.length > 2000 ||
+        _isSending ||
+        _isLoading ||
+        _isOwnConversation) {
+      return;
+    }
+    final recipientId = (widget.otherUserId ?? widget.sellerId)?.trim();
+    if (_conversationId == null &&
+        (recipientId == null ||
+            recipientId.isEmpty ||
+            isOwnSeller(
+              context.read<AuthBloc>().state.session?.user.id,
+              recipientId,
+            ))) {
+      return;
+    }
+    final localId =
+        retryMessageId ??
+        'local-${DateTime.now().microsecondsSinceEpoch}-${_localMessageSequence++}';
+    if (retryMessage == null) {
+      setState(() {
+        _messages.add(
+          ChatMessageModel(
+            id: localId,
+            conversationId: _conversationId ?? '',
+            text: text,
+            createdAt: DateTime.now(),
+            isMe: true,
+          ),
+        );
+        _sendingMessageId = localId;
+        _isSending = true;
+      });
+      _messageController.clear();
+    } else {
+      setState(() {
+        _sendingMessageId = localId;
+        _isSending = true;
+      });
+    }
 
-    setState(() => _isSending = true);
     try {
-      final message = await context.read<MessagingRepository>().sendMessage(
-        conversationId,
-        text,
-      );
+      final repository = context.read<MessagingRepository>();
+      late final ChatMessageModel message;
+      var conversation = _conversation;
+      if (_conversationId == null) {
+        conversation = await repository.createConversation(
+          recipientId: recipientId!,
+          productId: widget.listingId,
+          content: text,
+          participantName: widget.userName,
+          participantAvatar: widget.userAvatar,
+          listingTitle: widget.listingTitle,
+          listingImage: widget.listingImage,
+          listingPrice: widget.listingPrice,
+        );
+        message = ChatMessageModel(
+          id: localId,
+          conversationId: conversation.id,
+          text: text,
+          createdAt: conversation.updatedAt ?? DateTime.now(),
+          isMe: true,
+        );
+      } else {
+        message = await repository.sendMessage(_conversationId!, text);
+      }
       if (!mounted) return;
       setState(() {
+        _conversation = conversation;
+        _conversationId = conversation?.id ?? _conversationId;
+        _isMuted = conversation?.muted ?? _isMuted;
+        _messages.removeWhere((item) => item.id == localId);
         _messages.add(message);
-        _messageController.clear();
+        _failedMessageErrors.remove(localId);
+        _sendingMessageId = null;
         _isSending = false;
       });
+      _realtimeService.setActiveConversation(_conversationId);
+      _updatePolling();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isSending = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      setState(() {
+        _failedMessageErrors[localId] = error;
+        _sendingMessageId = null;
+        _isSending = false;
+      });
     }
   }
 
+  void _onRealtimeEvent(ChatRealtimeEvent event) {
+    final conversationId = _conversationId;
+    if (event is ChatRealtimeMessageCreated &&
+        event.conversationId == conversationId) {
+      final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+      final message = event.message.copyWith(
+        isMe: currentUserId != null && event.message.senderId == currentUserId,
+        isRead: true,
+      );
+      if (!mounted || _messages.any((item) => item.id == message.id)) return;
+      setState(() {
+        _messages.removeWhere(
+          (item) =>
+              item.id.startsWith('local-') &&
+              item.isMe == message.isMe &&
+              item.text == message.text,
+        );
+        _messages.add(message);
+      });
+      if (!message.isMe) {
+        unawaited(_markOpenConversationRead(event.conversationId));
+      }
+    } else if (event is ChatRealtimeMessageDeleted &&
+        event.conversationId == conversationId) {
+      if (!mounted) return;
+      setState(() {
+        _messages.removeWhere((message) => message.id == event.messageId);
+      });
+    } else if (event is ChatRealtimeConversationDeleted &&
+        event.conversationId == conversationId) {
+      if (!mounted) return;
+      _realtimeService.setActiveConversation(null);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.conversationDeleted)));
+      context.goBack();
+    }
+  }
+
+  Future<void> _markOpenConversationRead(String conversationId) async {
+    try {
+      await context.read<MessagingRepository>().markConversationRead(
+        conversationId,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  void _updatePolling() {
+    final shouldPoll =
+        _realtimeService.isEnabled &&
+        !_realtimeService.isConnected &&
+        _conversationId != null;
+    if (!shouldPoll) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      return;
+    }
+    _pollTimer ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollMessages(),
+    );
+  }
+
+  Future<void> _pollMessages() async {
+    final conversationId = _conversationId;
+    if (_isPolling || _isLoading || _isSending || conversationId == null) {
+      return;
+    }
+    _isPolling = true;
+    try {
+      final messages = await context.read<MessagingRepository>().fetchMessages(
+        conversationId,
+      );
+      if (!mounted) return;
+      final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+      setState(() {
+        final optimistic = _messages
+            .where((message) => message.id.startsWith('local-'))
+            .toList();
+        _messages = [
+          ...messages.map(
+            (message) => message.copyWith(
+              isMe:
+                  message.isMe ||
+                  currentUserId != null && message.senderId == currentUserId,
+              isRead: message.isMe || message.senderId == currentUserId,
+            ),
+          ),
+          ...optimistic,
+        ];
+      });
+      _pollErrorShown = false;
+    } catch (error) {
+      if (mounted && !_pollErrorShown) {
+        _pollErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.localizedApiError(error))),
+        );
+      }
+    } finally {
+      _isPolling = false;
+    }
+  }
+
+  String _sendErrorText(Object error) {
+    if (error is! ApiException) return context.l10n.localizedApiError(error);
+    final reason = error.apiError?.error?.trim();
+    final message = reason?.isNotEmpty == true
+        ? reason!
+        : error.message.trim().isEmpty
+        ? context.l10n.localizedApiError(error)
+        : error.message.trim();
+    final details = error.apiError?.details;
+    return [
+      if (error.statusCode != null) 'HTTP ${error.statusCode}',
+      if (error.code?.isNotEmpty == true) error.code!,
+      message,
+      if (details?.isNotEmpty == true) details!.join('; '),
+    ].where((part) => part.isNotEmpty).join(': ');
+  }
+
   void _deleteSelectedMessages() {
+    if (!_canDeleteSelectedMessages) return;
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -179,7 +502,9 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.l10n.deleteSelectedMessages,
+                  _selectedMessageIds.length == 1
+                      ? context.l10n.messageDeleteOwn
+                      : context.l10n.deleteSelectedMessages,
                   style: TextStyle(
                     fontSize: 16.sp,
                     fontWeight: FontWeight.w600,
@@ -252,10 +577,21 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
+  }
+
+  bool get _canDeleteSelectedMessages {
+    if (_selectedMessageIds.isEmpty) return false;
+    final selected = _messages
+        .where((message) => _selectedMessageIds.contains(message.id))
+        .toList();
+    return selected.length == _selectedMessageIds.length &&
+        selected.every(
+          (message) => message.isMe && !message.id.startsWith('local-'),
+        );
   }
 
   void _copySelectedMessages() {
@@ -380,15 +716,13 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
     final conversationId = _conversationId;
     if (conversationId == null) return;
     try {
-      await context.read<MessagingRepository>().clearMessages(conversationId);
-      if (!mounted) return;
-      setState(() => _messages.clear());
-      _showCustomSnackBar(context.l10n.chatCleared);
+      // TODO(api): No clear-chat endpoint; this action remains disabled.
+      throw UnsupportedError('Clearing a chat is not supported by the API.');
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
@@ -430,6 +764,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
         const PopupMenuDivider(height: 1),
         PopupMenuItem<String>(
           value: 'clear',
+          enabled: false, // TODO(api): No clear-chat endpoint.
           child: Row(
             children: [
               Icon(Icons.delete_outline, color: Colors.white, size: 18.sp),
@@ -469,27 +804,84 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
 
       switch (selected) {
         case 'block':
-          setState(() => _isBlocked = !_isBlocked);
-          _showCustomSnackBar(
-            _isBlocked ? context.l10n.userBlocked : context.l10n.userUnblocked,
-          );
+          _toggleBlockedUser();
           break;
         case 'report':
-          _showCustomSnackBar(context.l10n.userReportSubmitted);
+          _reportUser();
           break;
         case 'clear':
           _clearChatHistory();
           break;
         case 'mute':
-          setState(() => _isMuted = !_isMuted);
-          _showCustomSnackBar(
-            _isMuted
-                ? context.l10n.notificationsDisabled
-                : context.l10n.notificationsEnabled,
-          );
+          _toggleMutedConversation();
           break;
       }
     });
+  }
+
+  Future<void> _toggleBlockedUser() async {
+    final userId = widget.sellerId ?? _conversation?.participantId;
+    if (userId == null || userId.isEmpty) return;
+    final shouldBlock = !_isBlocked;
+    try {
+      final repository = context.read<EngagementRepository>();
+      if (shouldBlock) {
+        await repository.blockUser(userId);
+      } else {
+        await repository.unblockUser(userId);
+      }
+      if (!mounted) return;
+      setState(() => _isBlocked = shouldBlock);
+      _showCustomSnackBar(
+        shouldBlock ? context.l10n.userBlocked : context.l10n.userUnblocked,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  Future<void> _reportUser() async {
+    final userId = widget.sellerId ?? _conversation?.participantId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      await context.read<EngagementRepository>().reportUser(
+        userId: userId,
+        request: const ReportRequest(reason: ReportReason.other),
+      );
+      if (mounted) _showCustomSnackBar(context.l10n.userReportSubmitted);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  Future<void> _toggleMutedConversation() async {
+    final conversationId = _conversationId;
+    if (conversationId == null) return;
+    final shouldMute = !_isMuted;
+    try {
+      await context.read<MessagingRepository>().setConversationMuted(
+        conversationId,
+        shouldMute,
+      );
+      if (!mounted) return;
+      setState(() => _isMuted = shouldMute);
+      _showCustomSnackBar(
+        shouldMute
+            ? context.l10n.notificationsDisabled
+            : context.l10n.notificationsEnabled,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
   }
 
   void _showCustomSnackBar(String message) {
@@ -584,7 +976,9 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                   SizedBox(width: 10.w),
                   Expanded(
                     child: Text(
-                      widget.userName,
+                      _conversation?.participantName.isNotEmpty == true
+                          ? _conversation!.participantName
+                          : widget.userName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -596,16 +990,28 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                   ),
                 ],
               ),
-        actions: _isSelectionMode
+        actions: _isSelectionMode || _isOwnConversation
             ? []
             : [
-                IconButton(
-                  icon: Icon(
-                    Icons.phone_outlined,
-                    color: Colors.lightBlueAccent,
-                    size: 22.sp,
+                Tooltip(
+                  message: _callResolution.phones.isEmpty
+                      ? context.l10n.phoneNumberUnavailable
+                      : '',
+                  child: IconButton(
+                    key: const ValueKey('chatCallButton'),
+                    onPressed: _callResolution.phones.isNotEmpty
+                        ? _callOtherUser
+                        : null,
+                    icon: Icon(
+                      _isResolvingPhone
+                          ? Icons.more_horiz
+                          : Icons.phone_outlined,
+                      color: _callResolution.phones.isNotEmpty
+                          ? Colors.lightBlueAccent
+                          : Colors.white38,
+                      size: 22.sp,
+                    ),
                   ),
-                  onPressed: () {},
                 ),
                 IconButton(
                   icon: Icon(Icons.more_vert, color: Colors.grey, size: 22.sp),
@@ -631,7 +1037,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                       child: TextButton(
                         onPressed: _loadConversation,
                         child: Text(
-                          _loadError.toString(),
+                          context.l10n.localizedApiError(_loadError!),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -641,16 +1047,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                       child: Padding(
                         padding: EdgeInsets.all(24.w),
                         child: Text(
-                          (_conversation?.listingId ?? widget.listingId) ==
-                                      null &&
-                                  widget.sellerId == null &&
-                                  widget.userName == 'Vidsell'
-                              ? context.l10n.noMessages
-                              : (_conversation?.listingId ??
-                                        widget.listingId) ==
-                                    null
-                              ? context.l10n.chatMessageSeller
-                              : context.l10n.chatMessageSellerAboutListing,
+                          context.l10n.noMessages,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white54,
@@ -714,7 +1111,10 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                     ),
             ),
             if (_isSelectionMode) _buildSelectionActionBar(),
-            _buildInputBar(),
+            if (!_isOwnConversation &&
+                (_conversationId != null ||
+                    widget.sellerId?.isNotEmpty == true))
+              _buildInputBar(),
           ],
         ),
       ),
@@ -808,6 +1208,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
 
   Widget _buildSelectionActionBar() {
     final bool canReply = _selectedMessageIds.length == 1;
+    final canDelete = _canDeleteSelectedMessages;
 
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
@@ -828,9 +1229,12 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
           ),
           _buildActionButton(
             icon: Icons.delete_outline,
-            label: context.l10n.delete,
+            label: _selectedMessageIds.length == 1
+                ? context.l10n.messageDeleteOwn
+                : context.l10n.messageDeleteSelected,
             onTap: _deleteSelectedMessages,
             isDelete: true,
+            isDisabled: !canDelete,
           ),
         ],
       ),
@@ -852,7 +1256,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
         : activeThemeColor;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: isDisabled ? null : onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -872,6 +1276,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
   }
 
   Widget _buildMessageBubble(ChatMessageModel message, bool isSelected) {
+    final sendError = _failedMessageErrors[message.id];
     if (message.type == MessageType.deleted) {
       return Align(
         alignment: message.isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -1002,6 +1407,41 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
                 ],
               ],
             ),
+            if (sendError != null) ...[
+              SizedBox(height: 6.h),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 0.7.sw),
+                child: Text(
+                  _sendErrorText(sendError),
+                  style: TextStyle(color: Colors.white70, fontSize: 10.sp),
+                  textAlign: TextAlign.right,
+                ),
+              ),
+              TextButton.icon(
+                key: ValueKey('retry-${message.id}'),
+                onPressed: _isSending
+                    ? null
+                    : () => _sendMessage(retryMessageId: message.id),
+                icon: Icon(Icons.refresh, size: 14.sp),
+                label: Text(context.l10n.retry),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ] else if (_sendingMessageId == message.id) ...[
+              SizedBox(height: 6.h),
+              SizedBox(
+                width: 14.r,
+                height: 14.r,
+                child: const CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1032,8 +1472,19 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
           SizedBox(width: 8.w),
           Expanded(
             child: TextField(
+              key: const ValueKey('chatMessageInput'),
               controller: _messageController,
               maxLines: 1,
+              maxLength: 2000,
+              buildCounter:
+                  (
+                    _, {
+                    required currentLength,
+                    required isFocused,
+                    required maxLength,
+                  }) => null,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _sendMessage(),
               style: TextStyle(color: Colors.white, fontSize: 14.sp),
               decoration: InputDecoration(
                 hintText: context.l10n.message,
@@ -1043,15 +1494,26 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
             ),
           ),
           SizedBox(width: 8.w),
-          GestureDetector(
-            onTap: _sendMessage,
-            child: Container(
-              padding: EdgeInsets.all(10.r),
-              decoration: const BoxDecoration(
-                color: AppColor.activeColor,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.send_rounded, color: Colors.white, size: 18.sp),
+          IconButton(
+            key: const ValueKey('chatSendButton'),
+            onPressed:
+                _messageController.text.trim().isEmpty ||
+                    _messageController.text.runes.length > 2000 ||
+                    _isLoading ||
+                    _isSending ||
+                    _isOwnConversation
+                ? null
+                : _sendMessage,
+            icon: Icon(
+              Icons.send_rounded,
+              color:
+                  _messageController.text.trim().isEmpty ||
+                      _isLoading ||
+                      _isSending ||
+                      _isOwnConversation
+                  ? Colors.white38
+                  : Colors.white,
+              size: 18.sp,
             ),
           ),
         ],
@@ -1061,6 +1523,12 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    _realtimeSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    if (_realtimeService.activeConversationId == _conversationId) {
+      _realtimeService.setActiveConversation(null);
+    }
     _messageController.dispose();
     super.dispose();
   }

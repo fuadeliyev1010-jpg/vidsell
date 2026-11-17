@@ -2,36 +2,59 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/pager/context_go.dart';
+import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/cabinet/pages/cabinet_page.dart';
 import 'package:vidsell/features/home/page/home_page.dart';
 import 'package:vidsell/features/home/widgets/subscription_shared_widgets.dart';
+import 'package:vidsell/l10n/app_localizations_extensions.dart';
 import 'package:vidsell/models/enums/product_status.dart';
 import 'package:vidsell/models/product/product.dart';
-
-import 'package:vidsell/l10n/app_localizations_extensions.dart';
-import 'package:vidsell/l10n/app_localizations.dart';
+import 'package:vidsell/models/promotion/promotion_package.dart';
+import 'package:vidsell/models/promotion/promotion_purchase.dart';
 
 class ListingSubmissionSuccessPage extends StatelessWidget {
   const ListingSubmissionSuccessPage({
     super.key,
     required this.product,
-    required this.service,
+    required this.package,
+    required this.purchase,
+    required this.paidAmount,
+    required this.currency,
   });
 
   final Product product;
-  final String service;
+  final PromotionPackage? package;
+  final PromotionPurchase? purchase;
+  final double paidAmount;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
+    final promotionsEnabled = FeatureFlags.promotionsEnabledFor(context);
+    final paymentsEnabled = FeatureFlags.paymentsEnabledFor(context);
+    final isModeration =
+        !promotionsEnabled ||
+        product.status != ProductStatus.active ||
+        purchase?.status == 'WAITING_REVIEW';
+    final service = package?.name.trim().isNotEmpty == true
+        ? package!.name
+        : context.l10n.promotionNoService;
+    final paid = currency.trim().isEmpty
+        ? paidAmount.toStringAsFixed(2)
+        : CurrencyFormatter.formatPrice(paidAmount, currency, decimalDigits: 2);
+
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       body: SafeArea(
         child: Column(
           children: [
             SubscriptionHeader(
-              title: context.l10n.listingSubmitted,
+              title: isModeration
+                  ? context.l10n.listingModerationTitle
+                  : context.l10n.promotionPurchaseSuccessTitle,
               onBackTap: context.goBack,
             ),
             10.height,
@@ -58,9 +81,9 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
                     ),
                     16.height,
                     Text(
-                      product.status == ProductStatus.active
-                          ? context.l10n.listingCreatedActive
-                          : context.l10n.listingModeration,
+                      isModeration
+                          ? context.l10n.listingModerationTitle
+                          : context.l10n.promotionPurchaseSuccessTitle,
                       textAlign: TextAlign.center,
                       style: AppTextStyle.primaryText.copyWith(
                         color: Colors.white,
@@ -68,22 +91,28 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    16.height,
-                    Text(
-                      product.status == ProductStatus.active
-                          ? context.l10n.listingCreatedActiveDescription
-                          : AppLocalizations.of(
-                              context,
-                            )!.listingSuccessDescription,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyle.mutedText.copyWith(
-                        color: const Color(0xFF9CA3AF),
-                        fontSize: 14.sp,
-                        height: 1.45,
+                    if (isModeration) ...[
+                      12.height,
+                      Text(
+                        promotionsEnabled && paymentsEnabled
+                            ? context.l10n.listingSuccessDescription
+                            : 'Elan təsdiq olunduqdan sonra yayımlanacaq.',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyle.mutedText.copyWith(
+                          fontSize: 13.sp,
+                          height: 1.45,
+                        ),
                       ),
+                    ],
+                    20.height,
+                    _buildListingSummary(
+                      context,
+                      service,
+                      paid,
+                      isModeration: isModeration,
+                      showPromotion: promotionsEnabled,
+                      showPayments: paymentsEnabled,
                     ),
-                    16.height,
-                    _buildListingSummary(context),
                   ],
                 ),
               ),
@@ -100,13 +129,13 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildActionButton(
-                label: context.l10n.myListings,
+                label: context.l10n.listingModerationMyListings,
                 onPressed: () => context.goAndClear(const CabinetPage()),
                 primary: true,
               ),
               8.height,
               _buildActionButton(
-                label: context.l10n.listingHome,
+                label: context.l10n.listingModerationHome,
                 onPressed: () => context.goAndClear(const HomePage()),
                 primary: false,
               ),
@@ -117,7 +146,14 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
     );
   }
 
-  Widget _buildListingSummary(BuildContext context) {
+  Widget _buildListingSummary(
+    BuildContext context,
+    String service,
+    String paid, {
+    required bool isModeration,
+    required bool showPromotion,
+    required bool showPayments,
+  }) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(16.w),
@@ -127,45 +163,29 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _summaryRow(context.l10n.listingSummary, product.title),
-          if (product.id.isNotEmpty) ...[
+          _summaryRow(
+            context.l10n.listingModerationSummaryListing,
+            product.title,
+          ),
+          if (showPromotion) ...[
             12.height,
-            _summaryRow(context.l10n.listingIdLabel, product.id),
+            _summaryRow(context.l10n.listingModerationSummaryService, service),
+          ],
+          if (showPayments) ...[
+            12.height,
+            _summaryRow(context.l10n.listingAmountDue, paid),
           ],
           12.height,
-          _summaryRow(context.l10n.listingService, service),
           _summaryRow(
-            context.l10n.listingStatusLabel,
-            product.statusLabel?.isNotEmpty == true
-                ? product.statusLabel!
-                : _statusLabel(context, product.status),
-            valueColor: const Color(0xFFFFB21A),
-            emphasize: true,
+            context.l10n.listingModerationSummaryStatus,
+            isModeration ? 'MODERASİYADA' : context.l10n.activeListingStatus,
           ),
         ],
       ),
     );
   }
 
-  String _statusLabel(BuildContext context, ProductStatus? status) =>
-      switch (status) {
-        ProductStatus.pendingPayment =>
-          context.l10n.listingStatusPendingPayment,
-        ProductStatus.underReview => context.l10n.moderationStatus,
-        ProductStatus.active => context.l10n.active,
-        ProductStatus.inactive => context.l10n.listingStatusInactive,
-        ProductStatus.rejected => context.l10n.listingStatusRejected,
-        ProductStatus.sold => context.l10n.listingStatusSold,
-        ProductStatus.deleted => context.l10n.listingStatusDeleted,
-        ProductStatus.unknown || null => context.l10n.listingStatusUnknown,
-      };
-
-  Widget _summaryRow(
-    String label,
-    String value, {
-    Color? valueColor,
-    bool emphasize = false,
-  }) {
+  Widget _summaryRow(String label, String value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -184,9 +204,8 @@ class ListingSubmissionSuccessPage extends StatelessWidget {
             value,
             textAlign: TextAlign.right,
             style: AppTextStyle.primaryText.copyWith(
-              color: valueColor ?? Colors.white,
-              fontSize: emphasize ? 14.sp : 12.sp,
-              fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
+              color: Colors.white,
+              fontSize: 12.sp,
             ),
           ),
         ),

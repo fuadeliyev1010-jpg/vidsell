@@ -387,6 +387,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountDelete => 'Delete account';
 
   @override
+  String get accountDeleteConsequences =>
+      'Deleting your account removes your listings, store, and favorites. This action cannot be undone.';
+
+  @override
+  String get changePhone => 'Change phone number';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
+  String get currentPassword => 'Current password';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get currentPasswordRequired => 'Enter your current password.';
+
+  @override
+  String get passwordMinimumLength =>
+      'The password must be at least 8 characters.';
+
+  @override
+  String get passwordMaximumLength =>
+      'The password must be no more than 72 characters.';
+
+  @override
+  String get passwordSessionsRevoked =>
+      'Changing your password signs out all sessions. You will need to log in again.';
+
+  @override
+  String get phoneSessionsRevoked =>
+      'Changing your phone number signs out all sessions. You will need to log in again.';
+
+  @override
+  String get phoneNumberInvalid =>
+      'Enter a valid country code and a 7-15 digit phone number.';
+
+  @override
+  String get countryCode => 'Country code';
+
+  @override
+  String get phoneNumber => 'Phone number';
+
+  @override
+  String get phoneOtpSendLimit =>
+      'You can request at most 3 verification codes within 10 minutes.';
+
+  @override
+  String get phoneOtpAttemptLimit =>
+      'You can try the verification code at most 5 times.';
+
+  @override
+  String get phoneCodeInvalid => 'Enter the 6-digit verification code.';
+
+  @override
+  String get sendVerificationCode => 'Send verification code';
+
+  @override
+  String get verificationCode => 'Verification code';
+
+  @override
+  String get confirm => 'Confirm';
+
+  @override
+  String get messageDeleteOwn => 'Delete message';
+
+  @override
+  String get messageDeleteSelected => 'Delete selected messages';
+
+  @override
   String get accountDeleteConfirm => 'Delete the store account?';
 
   @override
@@ -418,9 +489,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get greetNewCustomers => 'Automatically greet new customers';
-
-  @override
-  String get changePassword => 'Change password';
 
   @override
   String get profilePhotoDelete => 'Delete profile photo?';
@@ -585,6 +653,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseListing => 'Deactivate listing';
 
   @override
+  String get listingActivatedSuccess => 'Listing activated successfully.';
+
+  @override
+  String get listingDeactivatedSuccess => 'Listing deactivated.';
+
+  @override
+  String get listingDeletedSuccess => 'Listing deleted.';
+
+  @override
+  String get confirmDeleteListingTitle => 'Delete listing?';
+
+  @override
+  String get confirmDeleteListingMessage =>
+      'Are you sure you want to delete this listing?';
+
+  @override
+  String get listingStatusTransitionNotAllowed =>
+      'This listing cannot be changed from its current status.';
+
+  @override
   String get listingIdLabel => 'Listing ID';
 
   @override
@@ -638,6 +726,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get individualSellerLabel => 'Individual seller';
+
+  @override
+  String favoriteSummaryCounts(int listings, int searches, int stores) {
+    return 'Listings: $listings · Searches: $searches · Stores: $stores';
+  }
+
+  @override
+  String get reportMisleading => 'Misleading information';
+
+  @override
+  String get storeDirectoryUnavailable =>
+      'The store directory is not available in the API.';
 
   @override
   String get blockedSeller =>
@@ -1249,13 +1349,165 @@ class AppLocalizationsEn extends AppLocalizations {
   String get amountToPay => 'Amount due';
 
   @override
+  String get promotionContinue => 'Continue';
+
+  @override
+  String promotionFreeQuotaBadge(int remaining, int total) {
+    return '$remaining/$total free';
+  }
+
+  @override
+  String promotionQuotaLimit(String label, int remaining, int total) {
+    return '$label free limit: $remaining/$total remaining';
+  }
+
+  @override
+  String promotionRenewsAt(String date) {
+    return 'Renews $date';
+  }
+
+  @override
+  String get promotionPay => 'Pay';
+
+  @override
+  String get promotionNoService => 'No service selected';
+
+  @override
+  String get promotionInsufficientBalance => 'Insufficient balance';
+
+  @override
+  String get promotionServicesUnavailable =>
+      'No promotion services are available right now.';
+
+  @override
+  String get promotionRefreshWarning =>
+      'The operation completed, but details could not be refreshed.';
+
+  @override
+  String boostPackageLabel(int repeats, int hours) {
+    return '$repeats times (every $hours hours)';
+  }
+
+  @override
+  String get listingModerationTitle => 'Listing sent for moderation';
+
+  @override
+  String get listingModerationSummaryListing => 'Listing';
+
+  @override
+  String get listingModerationSummaryService => 'Service';
+
+  @override
+  String get listingModerationSummaryStatus => 'Status';
+
+  @override
+  String get listingModerationMyListings => 'My listings';
+
+  @override
+  String get listingModerationHome => 'Home';
+
+  @override
+  String get promotionPurchaseSuccessTitle => 'Promotion purchased';
+
+  @override
+  String get activeListingStatus => 'ACTIVE';
+
+  @override
+  String get underReviewListingStatus => 'UNDER REVIEW';
+
+  @override
+  String get listingAmountDue => 'Amount due';
+
+  @override
+  String get listingPostedSuccessTitle => 'Listing posted';
+
+  @override
+  String get listingPaidLabel => 'Paid';
+
+  @override
+  String get viewMyListings => 'View my listings';
+
+  @override
   String get listingHome => 'Home';
+
+  @override
+  String get brands => 'Brands';
+
+  @override
+  String get clearFilters => 'Clear filters';
+
+  @override
+  String get sellerType => 'Seller type';
+
+  @override
+  String get sellerTypeIndividual => 'Individual';
+
+  @override
+  String get sellerTypeStore => 'Store';
+
+  @override
+  String get cannotMessageYourself => 'You can\'t send a message to yourself.';
+
+  @override
+  String get permissionDenied => 'You don\'t have permission to do this.';
+
+  @override
+  String get storeTitleLabel => 'Business title';
+
+  @override
+  String get legalTitle => 'Legal title';
+
+  @override
+  String imageUploadProgress(int percent) {
+    return 'Uploading image: $percent%';
+  }
+
+  @override
+  String get imageUploadFailed =>
+      'The image could not be uploaded. Please try again.';
+
+  @override
+  String get invalidEmailAddress => 'Enter a valid e-mail address.';
+
+  @override
+  String get callFailed => 'The phone app could not be opened.';
+
+  @override
+  String get storeFieldsSavedLocallyNote =>
+      'This information will be saved when the backend supports it.';
+
+  @override
+  String get storePhoneNotVerified =>
+      'A verified phone number is required to create a store.';
+
+  @override
+  String get storeApplicationAlreadyExists =>
+      'A store application already exists for this account.';
+
+  @override
+  String get storeApplicationValidationFailed =>
+      'The store application contains invalid fields. Check the required information and try again.';
+
+  @override
+  String get storeApplicationDetailsNotSaved => 'Store details were not saved';
+
+  @override
+  String storeApplicationPartialFailure(
+    String status,
+    String httpStatus,
+    String code,
+  ) {
+    return 'The application is $status, but its additional details were not saved (HTTP $httpStatus, code $code). Your draft is retained. Retry now or later from Edit store.';
+  }
 
   @override
   String get listingSummary => 'Listing';
 
   @override
   String get listingPriceLabel => 'Price';
+
+  @override
+  String get listingPriceMustBePositive => 'Price must be greater than 0.';
 
   @override
   String get newCondition => 'New';
@@ -1865,9 +2117,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Leave blank if you don\'t want to change it';
 
   @override
-  String get confirm => 'Confirm';
-
-  @override
   String profileUpdateFailed(String error) {
     return 'Profile could not be updated: $error';
   }
@@ -1915,6 +2164,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storeStatusRejected => 'Rejected';
+
+  @override
+  String get storeAvailableAfterApproval =>
+      'This will be available after the store is approved.';
 
   @override
   String get storePendingApproval => 'Awaiting approval';
@@ -1972,6 +2225,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searches => 'Searches';
+
+  @override
+  String get storeStatsViews => 'Views';
+
+  @override
+  String get storeStatsCalls => 'Calls';
 
   @override
   String get messageSingular => 'Message';
@@ -2270,6 +2529,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listingStatusSold => 'Sold';
 
   @override
+  String get phoneNumberUnavailable => 'Phone number unavailable';
+
+  @override
+  String get markListingSold => 'Mark as sold';
+
+  @override
+  String get confirmMarkListingSold =>
+      'Do you want to mark this listing as sold?';
+
+  @override
+  String get listingMarkedSold => 'Listing marked as sold';
+
+  @override
+  String soldListingsCount(int count) {
+    return 'Sold ($count)';
+  }
+
+  @override
+  String get emptySoldListings => 'You have no sold listings';
+
+  @override
   String get listingStatusDeleted => 'Deleted';
 
   @override
@@ -2321,7 +2601,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storeEnableAction => 'Activate store';
 
   @override
-  String get storeVisibilityHelp => 'Preview how customers see your store.';
+  String get storeVisibilityHelp => 'See how users view your store.';
+
+  @override
+  String get storeProfilePreviewTitle => 'View your store profile';
 
   @override
   String get viewMyStore => 'View my store';
@@ -2410,6 +2693,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get businessEditAddress => 'Address';
 
   @override
+  String get mapChooseAddress => 'Choose store location';
+
+  @override
+  String get mapUseThisLocation => 'Use this location';
+
+  @override
+  String get mapSelectCityFirst =>
+      'Choose a Turkish city before selecting an address.';
+
+  @override
+  String get mapGeocodingFailed =>
+      'Could not look up this location. Check your connection and try again.';
+
+  @override
+  String get mapLocationOutsideCity =>
+      'Choose a point inside the selected city.';
+
+  @override
+  String get mapLocationNoAddress =>
+      'No street address was found here. Move the map pin and try again.';
+
+  @override
+  String get mapAttribution => '© OpenStreetMap contributors';
+
+  @override
   String get businessContactNumber => 'Contact number';
 
   @override
@@ -2492,6 +2800,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paymentMethodBankTransfer => 'Bank transfer';
 
   @override
+  String get topUpPaymentAmount => 'Payment amount';
+
+  @override
+  String get merchantTaxIdLabel => 'Tax ID';
+
+  @override
+  String get merchantContactNumberLabel => 'Contact number';
+
+  @override
+  String get cardholderNameLabel => 'Name on card';
+
+  @override
+  String get cardNumberLabel => 'Card number';
+
+  @override
+  String get cardExpiryMonthLabel => 'Month';
+
+  @override
+  String get cardExpiryYearLabel => 'Year';
+
+  @override
+  String get cardCvvLabel => 'CVV';
+
+  @override
+  String get topUpTestNotice => 'Test version: card details are not saved.';
+
+  @override
+  String get bankTransferPay => 'Pay by bank transfer';
+
+  @override
+  String get topUpConfirm => 'Confirm';
+
+  @override
+  String get topUpNameRequired => 'Name on card is required.';
+
+  @override
+  String get topUpCardNumberInvalid => 'Enter a 16-digit card number.';
+
+  @override
+  String get topUpExpiryMonthInvalid => 'Enter a month from 01 to 12.';
+
+  @override
+  String get topUpExpiryYearInvalid => 'Enter a 2-digit year.';
+
+  @override
+  String get topUpCvvInvalid => 'Enter a 3- or 4-digit CVV.';
+
+  @override
+  String get topUpPaymentUnavailable => 'Payment is currently unavailable.';
+
+  @override
+  String get topUpSuccessMessage => 'Wallet top-up successful.';
+
+  @override
+  String get bankTransferTitle => 'Pay by bank transfer';
+
+  @override
+  String get topUpStatusPending => 'Payment pending';
+
+  @override
+  String get topUpStatusCompleted => 'Completed';
+
+  @override
+  String get topUpStatusFailed => 'Payment failed';
+
+  @override
+  String get topUpStatusExpired => 'Expired';
+
+  @override
   String topUpInvoiceNumber(String number) {
     return 'Invoice: $number';
   }
@@ -2507,9 +2884,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String freeDailyPromotions(int count) {
     return '$count free promotions available today';
   }
-
-  @override
-  String get sellerType => 'Seller type';
 
   @override
   String get individual => 'Individual';

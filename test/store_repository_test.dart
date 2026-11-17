@@ -19,6 +19,7 @@ void main() {
           categoryNames: ['Elektronika'],
           city: 'Bakı',
           address: 'Nizami küçəsi 10',
+          legalTitle: 'Example legal title',
           logoPath: '/tmp/test-logo.png',
           bannerPath: '/tmp/test-banner.png',
           openDays: ['Bazar ertəsi'],
@@ -33,6 +34,7 @@ void main() {
       expect(store.name, 'Test Store');
       expect(store.logoUrl, '/tmp/test-logo.png');
       expect(store.description, 'Reliable electronics and personal service.');
+      expect(store.legalTitle, 'Example legal title');
       expect(store.category, 'Elektronika');
       expect(repository.currentDraft?.bannerPath, '/tmp/test-banner.png');
       expect(repository.currentDraft?.city, 'Bakı');
@@ -96,6 +98,13 @@ void main() {
     expect(statistics.views, 1240);
     expect(statistics.listings, 31);
     expect(statistics.followers, 14);
+    expect(statistics.series, hasLength(7));
+    expect(statistics.series.first.views, isNotNull);
+
+    final thirtyDayStatistics = await repository.fetchMyStoreStatistics(
+      range: '30d',
+    );
+    expect(thirtyDayStatistics.series, hasLength(30));
   });
 
   test('mock repository deletes store only in mock mode', () async {

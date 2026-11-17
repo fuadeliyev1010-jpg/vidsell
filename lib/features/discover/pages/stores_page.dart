@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
+import 'package:vidsell/features/discover/repositories/business_repository.dart';
+import 'package:vidsell/models/store/store.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -17,21 +20,45 @@ class StoresPage extends StatefulWidget {
 
 class _StoresPageState extends State<StoresPage> {
   String _query = '';
+  late final BusinessRepository _repository;
+  List<Store> _stores = const [];
+  bool _isLoading = true;
+  Object? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = context.read<BusinessRepository>();
+    _loadStores();
+  }
+
+  Future<void> _loadStores() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final stores = await _repository.fetchPublicStores();
+      if (!mounted) return;
+      setState(() {
+        _stores = stores;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = error;
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final stores = [
-      ('Evım Market', context.l10n.mockStoreDescriptionHome),
-      ('Texno Dünya', context.l10n.mockStoreDescriptionTech),
-      ('Moda Geyim', context.l10n.mockStoreDescriptionFashion),
-      ('Auto Plus', context.l10n.mockStoreDescriptionAuto),
-      ('Bağçam', context.l10n.mockStoreDescriptionGarden),
-      ('Usta Alət', context.l10n.mockStoreDescriptionTools),
-      ('Körpə Aləmi', context.l10n.mockStoreDescriptionBaby),
-      ('Kitab Evi', context.l10n.mockStoreDescriptionBooks),
-    ];
-    final filteredStores = stores
-        .where((store) => store.$1.toLowerCase().contains(_query.toLowerCase()))
+    final filteredStores = _stores
+        .where(
+          (store) => store.name.toLowerCase().contains(_query.toLowerCase()),
+        )
         .toList();
 
     return Scaffold(
@@ -98,14 +125,37 @@ class _StoresPageState extends State<StoresPage> {
             ),
             8.height,
             Expanded(
-              child: ListView.builder(
-                padding: EdgeInsets.symmetric(horizontal: 12.w),
-                itemCount: filteredStores.length,
-                itemBuilder: (context, index) {
-                  final store = filteredStores[index];
-                  return _buildStoreTile(store.$1, store.$2);
-                },
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _loadError != null
+                  ? Center(
+                      child: _loadError is UnsupportedError
+                          ? Text(
+                              context.l10n.storeDirectoryUnavailable,
+                              textAlign: TextAlign.center,
+                            )
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _loadError.toString(),
+                                  textAlign: TextAlign.center,
+                                ),
+                                TextButton(
+                                  onPressed: _loadStores,
+                                  child: Text(context.l10n.retry),
+                                ),
+                              ],
+                            ),
+                    )
+                  : filteredStores.isEmpty
+                  ? Center(child: Text(context.l10n.noResults))
+                  : ListView.builder(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w),
+                      itemCount: filteredStores.length,
+                      itemBuilder: (context, index) =>
+                          _buildStoreTile(filteredStores[index]),
+                    ),
             ),
             const BottomNavigation(currentNavIndex: 1),
           ],
@@ -114,7 +164,7 @@ class _StoresPageState extends State<StoresPage> {
     );
   }
 
-  Widget _buildStoreTile(String name, String description) {
+  Widget _buildStoreTile(Store store) {
     return Container(
       height: 61.h,
       decoration: const BoxDecoration(
@@ -140,12 +190,12 @@ class _StoresPageState extends State<StoresPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name,
+                  store.name,
                   style: AppTextStyle.primaryText.copyWith(fontSize: 11.sp),
                 ),
                 2.height,
                 Text(
-                  description,
+                  _localizedDescription(store.description),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.primaryText.copyWith(
@@ -156,18 +206,32 @@ class _StoresPageState extends State<StoresPage> {
               ],
             ),
           ),
-          8.width,
-          Container(
-            width: 27.w,
-            height: 27.w,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColor.success),
+          if (store.phone.trim().isNotEmpty) ...[
+            8.width,
+            Container(
+              width: 27.w,
+              height: 27.w,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColor.success),
+              ),
+              child: Icon(Icons.phone, color: AppColor.success, size: 14.sp),
             ),
-            child: Icon(Icons.phone, color: AppColor.success, size: 14.sp),
-          ),
+          ],
         ],
       ),
     );
   }
+
+  String _localizedDescription(String description) => switch (description) {
+    'mockStoreDescriptionHome' => context.l10n.mockStoreDescriptionHome,
+    'mockStoreDescriptionTech' => context.l10n.mockStoreDescriptionTech,
+    'mockStoreDescriptionFashion' => context.l10n.mockStoreDescriptionFashion,
+    'mockStoreDescriptionAuto' => context.l10n.mockStoreDescriptionAuto,
+    'mockStoreDescriptionGarden' => context.l10n.mockStoreDescriptionGarden,
+    'mockStoreDescriptionTools' => context.l10n.mockStoreDescriptionTools,
+    'mockStoreDescriptionBaby' => context.l10n.mockStoreDescriptionBaby,
+    'mockStoreDescriptionBooks' => context.l10n.mockStoreDescriptionBooks,
+    _ => description,
+  };
 }

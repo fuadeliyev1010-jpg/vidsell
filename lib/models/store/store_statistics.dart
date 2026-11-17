@@ -44,14 +44,16 @@ class StoreStatistics {
 }
 
 class DailyPoint {
-  const DailyPoint({this.date, this.calls, this.messages});
+  const DailyPoint({this.date, this.views, this.calls, this.messages});
 
   final DateTime? date;
+  final int? views;
   final int? calls;
   final int? messages;
 
   factory DailyPoint.fromJson(Map<String, dynamic> json) => DailyPoint(
     date: DateTime.tryParse('${json['date'] ?? ''}'),
+    views: StoreStatistics._intOrNull(json['views']),
     calls: StoreStatistics._intOrNull(json['calls']),
     messages: StoreStatistics._intOrNull(json['messages']),
   );

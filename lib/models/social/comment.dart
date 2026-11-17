@@ -1,3 +1,5 @@
+import '../../core/network/media_url.dart';
+
 class Comment {
   const Comment({
     required this.id,
@@ -17,14 +19,22 @@ class Comment {
   final String content;
   final DateTime? createdAt;
 
-  factory Comment.fromJson(Map<String, dynamic> json) => Comment(
+  factory Comment.fromJson(
+    Map<String, dynamic> json, {
+    String? mediaOrigin,
+  }) => Comment(
     id: '${json['id'] ?? ''}',
     videoId: '${json['videoId'] ?? _videoId(json['video'])}',
     authorId: '${json['authorId'] ?? json['userId'] ?? ''}',
     authorFullName:
         '${json['authorFullName'] ?? json['authorName'] ?? json['userName'] ?? ''}',
-    authorAvatarUrl:
-        json['authorAvatarUrl'] as String? ?? json['userAvatarUrl'] as String?,
+    authorAvatarUrl: mediaOrigin == null
+        ? json['authorAvatarUrl'] as String? ?? json['userAvatarUrl'] as String?
+        : resolveMediaUrl(
+            json['authorAvatarUrl'] as String? ??
+                json['userAvatarUrl'] as String?,
+            origin: mediaOrigin,
+          ),
     content: '${json['content'] ?? ''}',
     createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
   );

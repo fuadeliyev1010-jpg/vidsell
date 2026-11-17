@@ -6,6 +6,8 @@ import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/models/common/page_response.dart';
 import 'package:vidsell/models/social/comment.dart';
 import 'package:vidsell/models/social/favorite.dart';
+import 'package:vidsell/models/social/favorite_summary.dart';
+import 'package:vidsell/models/social/blocked_user.dart';
 import 'package:vidsell/models/social/like.dart';
 import 'package:vidsell/models/social/report_request.dart';
 import 'package:vidsell/models/social/review.dart';
@@ -26,6 +28,7 @@ class MockEngagementRepository implements EngagementRepository {
   final Map<String, LikeResponse> _videoLikes = {};
   final Map<String, List<Comment>> _videoComments = {};
   final Map<String, List<Review>> _productReviews = {};
+  final Set<String> _blockedUserIds = {};
 
   @override
   Future<List<Favorite>> fetchFavoriteModels() async {
@@ -50,6 +53,16 @@ class MockEngagementRepository implements EngagementRepository {
   }
 
   @override
+  Future<FavoriteSummary> fetchFavoriteSummary() async {
+    final userId = await _userScope;
+    return FavoriteSummary(
+      listings: _favoritesByUser[userId]?.length ?? 0,
+      searches: _savedSearchesByUser[userId]?.length ?? 0,
+      stores: _followingByUser[userId]?.length ?? 0,
+    );
+  }
+
+  @override
   Future<LikeResponse> setVideoLike({
     required String videoId,
     required bool liked,
@@ -62,6 +75,22 @@ class MockEngagementRepository implements EngagementRepository {
     );
     _videoLikes[videoId] = response;
     return response;
+  }
+
+  @override
+  Future<VideoLikePage> fetchVideoLikes(String videoId, {int page = 1}) async {
+    final count = _videoLikes[videoId]?.likeCount ?? 0;
+    return VideoLikePage(
+      likeCount: count,
+      page: PageResponse(
+        items: const [],
+        page: page,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+        last: true,
+      ),
+    );
   }
 
   @override
@@ -248,6 +277,9 @@ class MockEngagementRepository implements EngagementRepository {
   }
 
   @override
+  Future<void> recordStoreCall(String storeId) async {}
+
+  @override
   Future<void> clearFollowedStores() async =>
       _followingByUser.remove(await _userScope);
 
@@ -295,5 +327,24 @@ class MockEngagementRepository implements EngagementRepository {
   }) async {}
 
   @override
-  Future<void> blockUser(String userId) async {}
+  Future<void> blockUser(String userId) async {
+    _blockedUserIds.add(userId);
+  }
+
+  @override
+  Future<void> unblockUser(String userId) async {
+    _blockedUserIds.remove(userId);
+  }
+
+  @override
+  Future<List<BlockedUser>> fetchBlockedUsers({int page = 1}) async =>
+      _blockedUserIds
+          .map((id) => BlockedUser(id: id, fullName: id))
+          .toList(growable: false);
+
+  @override
+  Future<void> reportUser({
+    required String userId,
+    required ReportRequest request,
+  }) async {}
 }

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/features/cabinet/pages/business_create_page.dart';
+import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
 import 'package:vidsell/models/store/my_store.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
@@ -22,6 +25,9 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
     text: '+994',
   );
   final FocusNode _phoneFocusNode = FocusNode();
+  bool _isLoadingAccountPhone = false;
+  bool _accountPhoneReady = false;
+  bool _accountPhoneLoaded = false;
 
   static final RegExp _phoneRegex = RegExp(
     r'^(?:\+994|994|0)?(10|50|51|55|60|70|77|99)\d{7}$',
@@ -32,10 +38,16 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
   @override
   void initState() {
     super.initState();
+    if (!context.read<AppConfig>().useMockBackend) {
+      _phoneController.clear();
+    }
     _phoneController.selection = TextSelection.collapsed(
       offset: _phoneController.text.length,
     );
     _phoneController.addListener(_clearError);
+    if (!context.read<AppConfig>().useMockBackend) {
+      _loadAccountPhone();
+    }
   }
 
   @override
@@ -69,6 +81,23 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
   }
 
   Future<void> _sendSmsCode() async {
+    final isMock = context.read<AppConfig>().useMockBackend;
+    if (!isMock) {
+      if (!_accountPhoneLoaded) {
+        await _loadAccountPhone();
+        return;
+      }
+      if (!_accountPhoneReady) {
+        setState(() => _errorText = context.l10n.storePhoneNotVerified);
+        return;
+      }
+      final store = await context.goTo<MyStore>(
+        BusinessCreatePage(phoneNumber: _phoneController.text.trim()),
+      );
+      if (mounted && store != null) context.goBack(store);
+      return;
+    }
+
     final phoneNumber = _phoneController.text;
     if (!_isValidPhone(phoneNumber)) {
       setState(
@@ -85,8 +114,53 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
     if (mounted && store != null) context.goBack(store);
   }
 
+  Future<void> _loadAccountPhone() async {
+    if (_isLoadingAccountPhone) return;
+    setState(() {
+      _isLoadingAccountPhone = true;
+      _errorText = null;
+    });
+    try {
+      final user = await context.read<ProfileRepository>().fetchProfile();
+      var phoneNumber = user.phoneNumber.trim();
+      final countryCode = user.countryCode.trim();
+      if (phoneNumber.isNotEmpty &&
+          !phoneNumber.startsWith('+') &&
+          countryCode.isNotEmpty) {
+        final dialCode = countryCode.startsWith('+')
+            ? countryCode
+            : '+$countryCode';
+        final digits = dialCode.substring(1);
+        if (!phoneNumber.startsWith(digits)) {
+          phoneNumber = '$dialCode$phoneNumber';
+        } else {
+          phoneNumber = '+$phoneNumber';
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _phoneController.text = phoneNumber;
+        _accountPhoneReady = user.phoneVerified && phoneNumber.isNotEmpty;
+        _accountPhoneLoaded = true;
+        if (!_accountPhoneReady) {
+          _errorText = context.l10n.storePhoneNotVerified;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _accountPhoneReady = false;
+        _accountPhoneLoaded = false;
+        _errorText = context.l10n.localizedApiError(error);
+      });
+    } finally {
+      if (mounted) setState(() => _isLoadingAccountPhone = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMock = context.read<AppConfig>().useMockBackend;
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       resizeToAvoidBottomInset: true,
@@ -113,7 +187,9 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
                       ),
                     ),
                     Text(
-                      context.l10n.businessLoginTitle,
+                      isMock
+                          ? context.l10n.businessLoginTitle
+                          : context.l10n.businessAccount,
                       style: AppTextStyle.primaryText.copyWith(
                         fontSize: 18.sp,
                         fontWeight: FontWeight.w400,
@@ -142,7 +218,10 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
               26.height,
               AppButton(
                 height: 48.h,
-                text: context.l10n.smsCodeSend,
+                text: isMock
+                    ? context.l10n.smsCodeSend
+                    : context.l10n.continueAction,
+                isLoading: _isLoadingAccountPhone,
                 onPressed: _sendSmsCode,
               ),
             ],
@@ -153,6 +232,7 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
   }
 
   Widget _buildPhoneField() {
+    final isMock = context.read<AppConfig>().useMockBackend;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -166,6 +246,7 @@ class _BusinessLoginPageState extends State<BusinessLoginPage> {
             controller: _phoneController,
             focusNode: _phoneFocusNode,
             keyboardType: TextInputType.phone,
+            readOnly: !isMock,
             style: AppTextStyle.primaryText.copyWith(
               color: Colors.white,
               fontSize: 14.sp,

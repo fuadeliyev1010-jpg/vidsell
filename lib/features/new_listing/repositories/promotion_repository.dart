@@ -1,11 +1,14 @@
-import 'package:vidsell/models/promotion/promotion_availability.dart';
-import 'package:vidsell/models/product/promote_request.dart';
+import 'package:vidsell/models/promotion/promotion_package.dart';
+import 'package:vidsell/models/promotion/promotion_purchase.dart';
 
 abstract interface class PromotionRepository {
-  Future<PromotionAvailability> fetchAvailability();
+  Future<PromotionCatalog> fetchPackages();
 
-  Future<void> promoteProduct({
+  Future<PromotionPurchase> purchaseProduct({
     required String productId,
-    required PromoteRequest request,
+    required String packageCode,
+    required String requestKey,
   });
+
+  Future<PromotionPurchase> fetchPurchase(String purchaseId);
 }

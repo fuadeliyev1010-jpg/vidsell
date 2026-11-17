@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/features/cabinet/pages/cabinet_page.dart';
 import 'package:vidsell/features/cabinet/repositories/mock_profile_repository.dart';
 import 'package:vidsell/features/cabinet/repositories/mock_status_count_repository.dart';
@@ -18,6 +20,8 @@ void main() {
   testWidgets('cabinet search filters listings and resets on tab change', (
     tester,
   ) async {
+    final flags = FeatureFlags.forTesting(paymentsEnabled: true);
+    addTearDown(flags.dispose);
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -27,16 +31,20 @@ void main() {
       ScreenUtilInit(
         designSize: const Size(375, 812),
         minTextAdapt: true,
-        builder: (_, child) => RepositoryProvider<BusinessRepository>.value(
-          value: MockBusinessRepository.instance,
-          child: RepositoryProvider<UserListingRepository>.value(
-            value: _CabinetTestListingRepository(),
-            child: RepositoryProvider<StatusCountRepository>.value(
-              value: MockStatusCountRepository(),
-              child: MaterialApp(
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: CabinetPage(profileRepository: MockProfileRepository()),
+        builder: (_, child) => ChangeNotifierProvider<FeatureFlags>.value(
+          value: flags,
+          child: RepositoryProvider<BusinessRepository>.value(
+            value: MockBusinessRepository.instance,
+            child: RepositoryProvider<UserListingRepository>.value(
+              value: _CabinetTestListingRepository(),
+              child: RepositoryProvider<StatusCountRepository>.value(
+                value: MockStatusCountRepository(),
+                child: MaterialApp(
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: CabinetPage(profileRepository: MockProfileRepository()),
+                ),
               ),
             ),
           ),
@@ -44,8 +52,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(Tab).at(2));
-    await tester.tap(find.byType(Tab).at(2));
+    await tester.ensureVisible(find.byType(Tab).at(5));
+    await tester.tap(find.byType(Tab).at(5));
     await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const ValueKey('cabinet-search-button')),
@@ -75,8 +83,8 @@ void main() {
     );
     expect(FocusManager.instance.primaryFocus, isNot(searchField.focusNode));
 
-    await tester.ensureVisible(find.byType(Tab).at(2));
-    await tester.tap(find.byType(Tab).at(2));
+    await tester.ensureVisible(find.byType(Tab).at(5));
+    await tester.tap(find.byType(Tab).at(5));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('cabinet-search-button')));
     await tester.pumpAndSettle();
@@ -114,10 +122,13 @@ class _CabinetTestListingRepository implements UserListingRepository {
   }
 
   @override
-  Future<void> updateListingStatus(
-    String listingId,
-    ProductStatus status,
-  ) async {}
+  Future<void> activateListing(String listingId) async {}
+
+  @override
+  Future<void> deactivateListing(String listingId) async {}
+
+  @override
+  Future<void> markListingSold(String listingId) async {}
 
   @override
   Future<void> deleteListing(String listingId) async {}

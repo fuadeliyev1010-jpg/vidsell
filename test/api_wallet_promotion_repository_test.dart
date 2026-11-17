@@ -9,11 +9,22 @@ import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/features/cabinet/repositories/api_wallet_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/api_promotion_repository.dart';
 import 'package:vidsell/models/enums/payment_method.dart';
-import 'package:vidsell/models/enums/promotion_type.dart';
-import 'package:vidsell/models/product/promote_request.dart';
+import 'package:vidsell/models/promotion/promotion_package.dart';
 import 'package:vidsell/models/wallet/top_up_request.dart';
 
 void main() {
+  test('promotion packages require backend price and currency fields', () {
+    expect(
+      () => PromotionCatalog.fromJson({
+        'freeQuotaConfigured': false,
+        'packages': [
+          {'code': 'VIP_5', 'service': 'VIP', 'name': 'VIP', 'durationDays': 5},
+        ],
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('wallet repository uses documented balance and top-up routes', () async {
     final adapter = _WalletPromotionAdapter();
     final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
@@ -62,50 +73,47 @@ void main() {
     expect(adapter.requests[2].data, {'amount': 25, 'paymentMethod': 'CARD'});
   });
 
-  test(
-    'promotion repository loads availability and sends documented body',
-    () async {
-      final adapter = _WalletPromotionAdapter();
-      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
-      dio.httpClientAdapter = adapter;
-      final client = ApiClient(
-        config: const AppConfig(
-          apiBaseUrl: 'https://api.example.test/api',
-          useMockBackend: false,
-        ),
-        dio: dio,
-      );
-      addTearDown(() {
-        client.dispose();
-        dio.close(force: true);
-      });
+  test('promotion repository uses package and purchase endpoints', () async {
+    final adapter = _WalletPromotionAdapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
+    dio.httpClientAdapter = adapter;
+    final client = ApiClient(
+      config: const AppConfig(
+        apiBaseUrl: 'https://api.example.test/api',
+        useMockBackend: false,
+      ),
+      dio: dio,
+    );
+    addTearDown(() {
+      client.dispose();
+      dio.close(force: true);
+    });
 
-      final repository = ApiPromotionRepository(client);
-      final availability = await repository.fetchAvailability();
-      await repository.promoteProduct(
-        productId: 'product-1',
-        request: const PromoteRequest(
-          promotionType: PromotionType.vip,
-          days: 30,
-        ),
-      );
-      await repository.promoteProduct(
-        productId: 'product-1',
-        request: const PromoteRequest(
-          promotionType: PromotionType.boost,
-          days: 1,
-        ),
-      );
+    final repository = ApiPromotionRepository(client);
+    final catalog = await repository.fetchPackages();
+    final purchase = await repository.purchaseProduct(
+      productId: 'product-1',
+      packageCode: 'VIP_30',
+      requestKey: 'b6f5939e-df1c-4c82-a5d1-000000000001',
+    );
+    final confirmed = await repository.fetchPurchase(purchase.id);
 
-      expect(availability.freeDailyQuota, 2);
-      expect(availability.planFor(PromotionType.boost)?.freeTotal, 3);
-      expect(availability.prices, {'VIP': 3, 'PREMIUM': 5, 'BOOST': 1.5});
-      expect(adapter.requests[0].path, '/promotions/availability');
-      expect(adapter.requests[1].path, '/products/product-1/promote');
-      expect(adapter.requests[1].data, {'promotionType': 'VIP', 'days': 30});
-      expect(adapter.requests[2].data, {'promotionType': 'BOOST', 'days': 1});
-    },
-  );
+    expect(catalog.freeQuotaConfigured, isFalse);
+    expect(catalog.packages.single.code, 'VIP_30');
+    expect(catalog.packages.single.durationDays, 30);
+    expect(purchase.id, 'purchase-1');
+    expect(purchase.status, 'WAITING_REVIEW');
+    expect(confirmed.amount, 12);
+    expect(adapter.requests.map((request) => request.path), [
+      '/promotions/packages',
+      '/products/product-1/promotion-purchases',
+      '/promotions/purchases/purchase-1',
+    ]);
+    expect(adapter.requests[1].data, {
+      'packageCode': 'VIP_30',
+      'requestKey': 'b6f5939e-df1c-4c82-a5d1-000000000001',
+    });
+  });
 
   test(
     'promotion repository preserves insufficient-wallet error code',
@@ -126,12 +134,10 @@ void main() {
       });
 
       await expectLater(
-        ApiPromotionRepository(client).promoteProduct(
+        ApiPromotionRepository(client).purchaseProduct(
           productId: 'product-1',
-          request: const PromoteRequest(
-            promotionType: PromotionType.premium,
-            days: 30,
-          ),
+          packageCode: 'VIP_5',
+          requestKey: 'c6f5939e-df1c-4c82-a5d1-000000000002',
         ),
         throwsA(
           isA<ApiException>().having(
@@ -188,7 +194,7 @@ class _WalletPromotionAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
-    if (failPromotion && options.path.endsWith('/promote')) {
+    if (failPromotion && options.path.endsWith('/promotion-purchases')) {
       return _response({
         'status': 400,
         'code': 'ERROR_WALLET_INSUFFICIENT_BALANCE',
@@ -229,40 +235,42 @@ class _WalletPromotionAdapter implements HttpClientAdapter {
       '/wallet/top-up' => _intent(status: 'PENDING'),
       '/wallet/top-up/intent-1' => _intent(status: 'PENDING'),
       '/wallet/top-up/intent-1/confirm' => _intent(status: 'COMPLETED'),
-      '/promotions/availability' => {
-        'currency': 'TRY',
-        'resetsAt': '2026-09-22T00:00:00Z',
-        'plans': [
+      '/promotions/packages' => {
+        'freeQuotaConfigured': false,
+        'packages': [
           {
-            'type': 'BOOST',
-            'typeLabel': 'Boost',
-            'freeRemaining': 2,
-            'freeTotal': 3,
-            'price': 1.5,
+            'code': 'VIP_30',
+            'service': 'VIP',
+            'name': 'VIP Package',
+            'durationDays': 30,
+            'price': 12,
             'currency': 'TRY',
-            'periodEnd': '2026-09-22T00:00:00Z',
-          },
-          {
-            'type': 'VIP',
-            'typeLabel': 'VIP',
-            'freeRemaining': 0,
-            'freeTotal': 0,
-            'price': 3,
-            'currency': 'TRY',
-            'periodEnd': '2026-09-22T00:00:00Z',
-          },
-          {
-            'type': 'PREMIUM',
-            'typeLabel': 'Premium',
-            'freeRemaining': 0,
-            'freeTotal': 0,
-            'price': 5,
-            'currency': 'TRY',
-            'periodEnd': '2026-09-22T00:00:00Z',
           },
         ],
       },
-      '/products/product-1/promote' => {'id': 'product-1'},
+      '/products/product-1/promotion-purchases' => {
+        'purchaseId': 'purchase-1',
+        'productId': 'product-1',
+        'packageCode': 'VIP_30',
+        'service': 'VIP',
+        'status': 'WAITING_REVIEW',
+        'amount': 12,
+        'currency': 'TRY',
+        'startsAt': '2026-09-22T00:00:00Z',
+        'endsAt': '2026-10-22T00:00:00Z',
+        'remainingRepeats': 0,
+        'nextExecutionAt': null,
+      },
+      '/promotions/purchases/purchase-1' => {
+        'id': 'purchase-1',
+        'productId': 'product-1',
+        'packageCode': 'VIP_30',
+        'state': 'WAITING_REVIEW',
+        'chargedAmount': 12,
+        'currency': 'TRY',
+        'repeats': 0,
+        'repeatsDone': 0,
+      },
       _ => <String, dynamic>{},
     };
     return _response(body);

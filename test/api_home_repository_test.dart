@@ -74,6 +74,7 @@ void main() {
       await ApiHomeRepository(client).fetchListings(
         categoryId: 'special-occasion-clothing',
         subcategoryId: 'WEDDING',
+        brand: 'Acme',
         size: 50,
       );
 
@@ -83,6 +84,7 @@ void main() {
         'size': 50,
         'category': 'SPECIAL_OCCASION',
         'subcategory': 'WEDDING',
+        'brand': 'Acme',
       });
     },
   );
@@ -131,6 +133,7 @@ void main() {
                 'price': 500,
                 'currency': 'AZN',
                 'imageUrl': '/uploads/products/product-1/image.jpg',
+                'status': 'ACTIVE',
               },
             ],
           },
@@ -175,6 +178,66 @@ void main() {
       'http://localhost:8080/uploads/products/product-1/image.jpg',
     ]);
   });
+
+  test(
+    'feed filtering removes every item whose product is not ACTIVE',
+    () async {
+      final adapter = _HomeResponseAdapter(
+        response: {
+          'items': [
+            {
+              'videoId': 'inactive-item',
+              'products': [
+                {'id': 'inactive-item-product', 'status': 'INACTIVE'},
+              ],
+            },
+            {
+              'videoId': 'mixed-products',
+              'products': [
+                {'id': 'active-product', 'status': 'ACTIVE'},
+                {'id': 'inactive-product', 'status': 'INACTIVE'},
+              ],
+            },
+            {'videoId': 'unknown-status'},
+            {
+              'videoId': 'active-item',
+              'products': [
+                {'id': 'active-item-product', 'status': 'ACTIVE'},
+              ],
+            },
+          ],
+          'page': 1,
+          'size': 5,
+          'totalElements': 4,
+          'totalPages': 1,
+          'last': true,
+        },
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'));
+      dio.httpClientAdapter = adapter;
+      final client = ApiClient(
+        config: const AppConfig(
+          apiBaseUrl: 'https://api.example.test',
+          useMockBackend: false,
+        ),
+        dio: dio,
+      );
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+      });
+
+      final page = await ApiHomeRepository(client).fetchListings();
+
+      expect(page.items.map((item) => item.videoId), [
+        'mixed-products',
+        'active-item',
+      ]);
+      expect(page.items.first.products.map((product) => product.id), [
+        'active-product',
+      ]);
+    },
+  );
 }
 
 class _HomeResponseAdapter implements HttpClientAdapter {

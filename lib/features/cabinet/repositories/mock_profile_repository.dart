@@ -13,9 +13,9 @@ class MockProfileRepository implements ProfileRepository {
   User _profile = const User(
     id: 'mock-user-1',
     name: 'Həsən Məmmədov',
+    countryCode: '+994',
     email: 'hasan@example.com',
     phone: '+994123456789',
-    phoneVerified: true,
   );
 
   @override
@@ -36,7 +36,6 @@ class MockProfileRepository implements ProfileRepository {
           : user.identifier,
       about: user.about,
       avatarUrl: user.avatarUrl,
-      phoneVerified: user.phoneVerified,
       emailVerified: user.emailVerified,
     );
     return profile;

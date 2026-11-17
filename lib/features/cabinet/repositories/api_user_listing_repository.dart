@@ -22,20 +22,18 @@ class ApiUserListingRepository implements UserListingRepository {
   }
 
   @override
-  Future<void> updateListingStatus(
-    String listingId,
-    ProductStatus status,
-  ) async {
-    switch (status) {
-      case ProductStatus.active:
-        await _client.post('/products/$listingId/activate');
-      case ProductStatus.sold:
-        await _client.post('/products/$listingId/deactivate');
-      default:
-        throw ArgumentError(
-          'Only active and sold products can change status from the cabinet.',
-        );
-    }
+  Future<void> activateListing(String listingId) async {
+    await _client.post('/products/$listingId/activate');
+  }
+
+  @override
+  Future<void> deactivateListing(String listingId) async {
+    await _client.post('/products/$listingId/deactivate');
+  }
+
+  @override
+  Future<void> markListingSold(String listingId) async {
+    await _client.post('/products/$listingId/sold');
   }
 
   @override

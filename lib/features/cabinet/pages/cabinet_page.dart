@@ -6,9 +6,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
-import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/pager/context_go.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/network/api_exception.dart';
+import 'package:vidsell/core/services/listing_refresh_notifier.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
@@ -24,9 +25,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/models/user/user.dart';
 import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
+import 'package:vidsell/features/discover/bloc/favorites_cubit.dart';
 import 'package:vidsell/features/cabinet/pages/business_dashboard_page.dart';
 import 'package:vidsell/features/cabinet/pages/business_login_page.dart';
-import 'package:vidsell/features/cabinet/pages/business_create_page.dart';
+import 'package:vidsell/features/cabinet/pages/business_statistics_page.dart';
 import 'package:vidsell/features/cabinet/repositories/user_listing_repository.dart';
 import 'package:vidsell/features/cabinet/repositories/status_count_repository.dart';
 import 'package:vidsell/models/enums/product_status.dart';
@@ -50,9 +52,10 @@ class _CabinetPageState extends State<CabinetPage>
   static const _tabStatuses = [
     [ProductStatus.active],
     [ProductStatus.pendingPayment],
-    [ProductStatus.inactive, ProductStatus.sold],
+    [ProductStatus.inactive],
     [ProductStatus.rejected],
     [ProductStatus.underReview],
+    [ProductStatus.sold],
   ];
 
   late TabController _tabController;
@@ -68,11 +71,12 @@ class _CabinetPageState extends State<CabinetPage>
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchExpanded = false;
   int _lastSelectedTabIndex = 0;
+  late bool _paymentsEnabled;
 
   // Selection state for inactive listing item
   String? _selectedListingId;
   Map<int, List<Product>> _listingsByTab = const {};
-  Set<int> _loadingListingTabs = {0, 1, 2, 3, 4};
+  Set<int> _loadingListingTabs = {0, 1, 2, 3, 4, 5};
   Map<int, Object> _listingErrorsByTab = {};
   late Future<User> _profileFuture;
   User? _profile;
@@ -88,7 +92,11 @@ class _CabinetPageState extends State<CabinetPage>
     _businessRepository = context.read<BusinessRepository>();
     _userListingRepository = context.read<UserListingRepository>();
     _statusCountRepository = context.read<StatusCountRepository>();
-    _tabController = TabController(length: 5, vsync: this);
+    _paymentsEnabled = FeatureFlags.maybeOf(context)?.paymentsEnabled ?? false;
+    _tabController = TabController(
+      length: _paymentsEnabled ? 6 : 5,
+      vsync: this,
+    );
     _tabController.addListener(_handleTabChanged);
     _profileFuture = _profileRepository.fetchProfile();
     _loadMyListings();
@@ -96,7 +104,35 @@ class _CabinetPageState extends State<CabinetPage>
     _loadMyStore();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final paymentsEnabled =
+        FeatureFlags.maybeOf(context, listen: true)?.paymentsEnabled ?? false;
+    if (paymentsEnabled == _paymentsEnabled) return;
+
+    _paymentsEnabled = paymentsEnabled;
+    _tabController.removeListener(_handleTabChanged);
+    _tabController.dispose();
+    _tabController = TabController(
+      length: _paymentsEnabled ? 6 : 5,
+      vsync: this,
+    )..addListener(_handleTabChanged);
+    _lastSelectedTabIndex = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_loadMyListings());
+      unawaited(_loadStatusCounts());
+    });
+  }
+
   Future<void> _loadStatusCounts() async {
+    if (mounted) {
+      setState(() {
+        _statusCounts = const {};
+        _statusCountsError = null;
+      });
+    }
     try {
       final counts = await _statusCountRepository.fetchStatusCounts();
       if (!mounted) return;
@@ -123,9 +159,10 @@ class _CabinetPageState extends State<CabinetPage>
     final statuses = switch (index) {
       0 => const {ProductStatus.active},
       1 => const {ProductStatus.pendingPayment},
-      2 => const {ProductStatus.inactive, ProductStatus.sold},
+      2 => const {ProductStatus.inactive},
       3 => const {ProductStatus.rejected},
       4 => const {ProductStatus.underReview},
+      5 => const {ProductStatus.sold},
       _ => const <ProductStatus>{},
     };
     return statuses.fold(
@@ -197,31 +234,42 @@ class _CabinetPageState extends State<CabinetPage>
   Future<void> _showItemActionBottomSheet(Product listing) async {
     final canChangeStatus =
         listing.status == ProductStatus.active ||
-        listing.status == ProductStatus.sold;
-    final nextStatus = listing.status == ProductStatus.active
-        ? ProductStatus.sold
-        : ProductStatus.active;
+        listing.status == ProductStatus.inactive;
+    final canPromote =
+        listing.status == ProductStatus.active ||
+        listing.status == ProductStatus.underReview;
+    final isActive = listing.status == ProductStatus.active;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => InactiveListingActionBottomSheet(
-        statusActionLabel: listing.status == ProductStatus.active
+        statusActionLabel: isActive
             ? context.l10n.pauseListing
             : context.l10n.activate,
+        statusActionIcon: isActive
+            ? Icons.pause_circle_outline
+            : Icons.play_circle_outline,
         showStatusAction: canChangeStatus,
-        onStatusChange: () => _changeListingStatus(listing.id, nextStatus),
-        onDelete: () => _deleteListing(listing.id),
+        showPromotionAction:
+            canPromote &&
+            (FeatureFlags.maybeOf(context)?.promotionsEnabled ?? false),
+        showMarkSoldAction: canChangeStatus,
+        onPromotion: () => context.goToListingPromotion(product: listing),
+        onMarkSold: () => _confirmMarkListingSold(listing.id),
+        onStatusChange: () =>
+            _changeListingStatus(listing.id, activate: !isActive),
+        onDelete: () => _confirmDeleteListing(listing.id),
       ),
     );
     if (mounted) setState(() => _selectedListingId = null);
   }
 
   Future<void> _loadMyListings({int? onlyTab}) async {
-    final tabIndexes = onlyTab == null
-        ? List.generate(_tabStatuses.length, (index) => index)
-        : [onlyTab];
+    final tabIndexes = onlyTab == null ? _visibleTabIndices : [onlyTab];
     setState(() {
       _loadingListingTabs = {..._loadingListingTabs, ...tabIndexes};
+      _listingsByTab = {..._listingsByTab}
+        ..removeWhere((index, _) => tabIndexes.contains(index));
       _listingErrorsByTab = {..._listingErrorsByTab}
         ..removeWhere((index, _) => tabIndexes.contains(index));
     });
@@ -254,43 +302,126 @@ class _CabinetPageState extends State<CabinetPage>
     );
   }
 
+  List<int> get _visibleTabIndices => _paymentsEnabled
+      ? List.generate(_tabStatuses.length, (index) => index)
+      : const [0, 2, 3, 4, 5];
+
   Future<void> _changeListingStatus(
-    String listingId,
-    ProductStatus status,
-  ) async {
+    String listingId, {
+    required bool activate,
+  }) async {
     try {
-      await _userListingRepository.updateListingStatus(listingId, status);
-      await _loadMyListings();
+      if (activate) {
+        await _userListingRepository.activateListing(listingId);
+      } else {
+        await _userListingRepository.deactivateListing(listingId);
+      }
+      ListingRefreshNotifier.instance.refresh();
+      await Future.wait([_loadMyListings(), _loadStatusCounts()]);
       if (!mounted) return;
       setState(() {
         _selectedListingId = null;
       });
-    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            activate
+                ? context.l10n.listingActivatedSuccess
+                : context.l10n.listingDeactivatedSuccess,
+          ),
+        ),
+      );
+    } catch (error) {
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteListing(String listingId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.confirmDeleteListingTitle),
+        content: Text(context.l10n.confirmDeleteListingMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _deleteListing(listingId);
+  }
+
+  Future<void> _confirmMarkListingSold(String listingId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.markListingSold),
+        content: Text(context.l10n.confirmMarkListingSold),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.markListingSold),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _markListingSold(listingId);
+  }
+
+  Future<void> _markListingSold(String listingId) async {
+    try {
+      final favoritesCubit = context.read<FavoritesCubit>();
+      await _userListingRepository.markListingSold(listingId);
+      ListingRefreshNotifier.instance.refresh();
+      await Future.wait([_loadMyListings(), _loadStatusCounts()]);
+      if (!mounted) return;
+      await favoritesCubit.refresh();
+      if (!mounted) return;
+      setState(() => _selectedListingId = null);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+      ).showSnackBar(SnackBar(content: Text(context.l10n.listingMarkedSold)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
   Future<void> _deleteListing(String listingId) async {
     try {
+      final favoritesCubit = context.read<FavoritesCubit>();
       await _userListingRepository.deleteListing(listingId);
+      ListingRefreshNotifier.instance.refresh();
+      await Future.wait([_loadMyListings(), _loadStatusCounts()]);
+      if (!mounted) return;
+      await favoritesCubit.refresh();
       if (!mounted) return;
       setState(() {
-        _listingsByTab = {
-          for (final entry in _listingsByTab.entries)
-            entry.key: entry.value
-                .where((listing) => listing.id != listingId)
-                .toList(growable: false),
-        };
         _selectedListingId = null;
       });
-    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.listingDeletedSuccess)),
+      );
+    } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
 
@@ -303,12 +434,7 @@ class _CabinetPageState extends State<CabinetPage>
   }
 
   Future<void> _openStoreApplication() async {
-    final isMock = context.read<AppConfig>().useMockBackend;
-    final store = isMock
-        ? await context.goTo<MyStore>(const BusinessLoginPage())
-        : await context.goTo<MyStore>(
-            BusinessCreatePage(phoneNumber: _profile?.phoneNumber ?? ''),
-          );
+    final store = await context.goTo<MyStore>(const BusinessLoginPage());
     if (!mounted || store == null) return;
     setState(() => _myStore = store);
     _loadMyStore();
@@ -340,6 +466,7 @@ class _CabinetPageState extends State<CabinetPage>
 
   @override
   Widget build(BuildContext context) {
+    FeatureFlags.maybeOf(context, listen: true);
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       body: SafeArea(
@@ -451,28 +578,12 @@ class _CabinetPageState extends State<CabinetPage>
                       height: 300.h,
                       child: TabBarView(
                         controller: _tabController,
-                        children: [
-                          _buildListingsTab(
-                            0,
-                            context.l10n.emptyActiveListings,
-                          ),
-                          _buildListingsTab(
-                            1,
-                            context.l10n.emptyPendingPaymentListings,
-                          ),
-                          _buildListingsTab(
-                            2,
-                            context.l10n.emptyInactiveListings,
-                          ),
-                          _buildListingsTab(
-                            3,
-                            context.l10n.emptyRejectedListings,
-                          ),
-                          _buildListingsTab(
-                            4,
-                            context.l10n.emptyReviewListings,
-                          ),
-                        ],
+                        children: _visibleTabIndices
+                            .map(
+                              (index) =>
+                                  _buildListingsTab(index, _emptyLabel(index)),
+                            )
+                            .toList(growable: false),
                       ),
                     ),
                     16.height,
@@ -744,63 +855,67 @@ class _CabinetPageState extends State<CabinetPage>
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              SvgPicture.asset('assets/icons/solar_wallet-linear.svg'),
-              12.width,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.wallet,
-                      style: AppTextStyle.primaryText.copyWith(
-                        color: Colors.white,
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w500,
+          if (FeatureFlags.walletEnabledFor(context)) ...[
+            Row(
+              children: [
+                SvgPicture.asset('assets/icons/solar_wallet-linear.svg'),
+                12.width,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.l10n.wallet,
+                        style: AppTextStyle.primaryText.copyWith(
+                          color: Colors.white,
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        context.l10n.zeroBalance,
+                        style: TextStyle(
+                          color: Colors.grey.shade400,
+                          fontSize: 12.sp,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (FeatureFlags.paymentsEnabledFor(context))
+                  TextButton(
+                    onPressed: () {
+                      context.goTo(const WalletPage());
+                    },
+                    style: TextButton.styleFrom(
+                      backgroundColor: AppColor.activeColor,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20.r),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14.w,
+                        vertical: 8.h,
                       ),
                     ),
-                    Text(
-                      context.l10n.zeroBalance,
+                    child: Text(
+                      context.l10n.topUpBalance,
                       style: TextStyle(
-                        color: Colors.grey.shade400,
+                        color: Colors.white,
                         fontSize: 12.sp,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  context.goTo(const WalletPage());
-                },
-                style: TextButton.styleFrom(
-                  backgroundColor: AppColor.activeColor,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20.r),
                   ),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 14.w,
-                    vertical: 8.h,
-                  ),
-                ),
-                child: Text(
-                  context.l10n.topUpBalance,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 8.h),
-            child: Divider(color: const Color(0xFF232C3A), thickness: 1.h),
-          ),
+              ],
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 8.h),
+              child: Divider(color: const Color(0xFF232C3A), thickness: 1.h),
+            ),
+          ],
           InkWell(
-            onTap: () {},
+            key: const ValueKey('cabinet-performance-link'),
+            onTap: () => context.goTo(const BusinessStatisticsPage()),
             child: Row(
               children: [
                 SvgPicture.asset('assets/icons/uil_analytics.svg'),
@@ -860,21 +975,33 @@ class _CabinetPageState extends State<CabinetPage>
                 fontSize: 13.sp,
                 fontWeight: FontWeight.w500,
               ),
-              tabs: [
-                Tab(text: context.l10n.activeListingsCount(_statusCount(0))),
-                Tab(text: context.l10n.paymentAwaiting(_statusCount(1))),
-                Tab(text: context.l10n.inactiveListingsCount(_statusCount(2))),
-                Tab(text: context.l10n.rejectedListingsCount(_statusCount(3))),
-                Tab(
-                  text: context.l10n.moderationListingsCount(_statusCount(4)),
-                ),
-              ],
+              tabs: _visibleTabIndices
+                  .map((index) => Tab(text: _tabLabel(index)))
+                  .toList(growable: false),
             ),
           ),
         ],
       ),
     );
   }
+
+  String _tabLabel(int index) => switch (index) {
+    0 => context.l10n.activeListingsCount(_statusCount(0)),
+    1 => context.l10n.paymentAwaiting(_statusCount(1)),
+    2 => context.l10n.inactiveListingsCount(_statusCount(2)),
+    3 => context.l10n.rejectedListingsCount(_statusCount(3)),
+    4 => context.l10n.moderationListingsCount(_statusCount(4)),
+    _ => context.l10n.soldListingsCount(_statusCount(5)),
+  };
+
+  String _emptyLabel(int index) => switch (index) {
+    0 => context.l10n.emptyActiveListings,
+    1 => context.l10n.emptyPendingPaymentListings,
+    2 => context.l10n.emptyInactiveListings,
+    3 => context.l10n.emptyRejectedListings,
+    4 => context.l10n.emptyReviewListings,
+    _ => context.l10n.emptySoldListings,
+  };
 
   Widget _buildFilterSection() {
     final bool hasActiveFilter =

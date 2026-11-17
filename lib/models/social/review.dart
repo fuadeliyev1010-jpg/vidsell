@@ -1,3 +1,5 @@
+import '../../core/network/media_url.dart';
+
 class Review {
   const Review({
     required this.id,
@@ -17,7 +19,10 @@ class Review {
   final DateTime? createdAt;
   final String? authorAvatarUrl;
 
-  factory Review.fromJson(Map<String, dynamic> json) => Review(
+  factory Review.fromJson(
+    Map<String, dynamic> json, {
+    String? mediaOrigin,
+  }) => Review(
     id: '${json['id'] ?? ''}',
     authorId: '${json['authorId'] ?? json['userId'] ?? ''}',
     authorFullName:
@@ -27,6 +32,11 @@ class Review {
         : double.tryParse('${json['rating'] ?? 0}') ?? 0,
     comment: '${json['comment'] ?? json['content'] ?? ''}',
     createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
-    authorAvatarUrl: json['authorAvatarUrl'] as String?,
+    authorAvatarUrl: mediaOrigin == null
+        ? json['authorAvatarUrl'] as String?
+        : resolveMediaUrl(
+            json['authorAvatarUrl'] as String?,
+            origin: mediaOrigin,
+          ),
   );
 }

@@ -1,4 +1,5 @@
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/network/page_response_parser.dart';
 import 'package:vidsell/features/cabinet/repositories/wallet_repository.dart';
 import 'package:vidsell/models/wallet/top_up_intent.dart';
@@ -7,12 +8,21 @@ import 'package:vidsell/models/wallet/wallet_balance.dart';
 import 'package:vidsell/models/wallet/wallet_transaction.dart';
 
 class ApiWalletRepository implements WalletRepository {
-  ApiWalletRepository(this._client);
+  ApiWalletRepository(this._client, {FeatureFlags? featureFlags})
+    : _featureFlags = featureFlags;
 
   final ApiClient _client;
+  final FeatureFlags? _featureFlags;
+
+  void _requireWalletEnabled() {
+    if (_featureFlags != null && !_featureFlags.walletEnabled) {
+      throw StateError('Wallet feature is disabled.');
+    }
+  }
 
   @override
   Future<WalletBalance> fetchWallet() async {
+    _requireWalletEnabled();
     final data = await _client.get('/wallet/balance');
     if (data is! Map<String, dynamic> ||
         data['balance'] is! num ||
@@ -24,6 +34,7 @@ class ApiWalletRepository implements WalletRepository {
 
   @override
   Future<List<WalletTransaction>> fetchTransactions() async {
+    _requireWalletEnabled();
     final data = await _client.get(
       '/wallet/transactions',
       queryParameters: {'page': 1, 'size': 20},
@@ -52,6 +63,7 @@ class ApiWalletRepository implements WalletRepository {
 
   @override
   Future<TopUpIntent> createTopUpIntent({required TopUpRequest request}) async {
+    _requireWalletEnabled();
     final data = await _client.post('/wallet/top-up', data: request.toJson());
     if (data is! Map<String, dynamic>) {
       throw StateError('Invalid top-up intent response.');
@@ -61,6 +73,7 @@ class ApiWalletRepository implements WalletRepository {
 
   @override
   Future<TopUpIntent> fetchTopUpIntent(String id) async {
+    _requireWalletEnabled();
     final data = await _client.get('/wallet/top-up/$id');
     if (data is! Map<String, dynamic>) {
       throw StateError('Invalid top-up intent response.');
@@ -70,6 +83,7 @@ class ApiWalletRepository implements WalletRepository {
 
   @override
   Future<TopUpIntent> confirmTopUp(String id) async {
+    _requireWalletEnabled();
     final data = await _client.post('/wallet/top-up/$id/confirm');
     if (data is Map<String, dynamic>) return TopUpIntent.fromJson(data);
     if (data != null && data != '') {

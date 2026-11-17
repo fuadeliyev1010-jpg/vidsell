@@ -4,6 +4,8 @@ import 'package:vidsell/models/enums/product_category.dart';
 import 'package:vidsell/models/enums/product_condition.dart';
 import 'package:vidsell/models/enums/product_subcategory.dart';
 import 'package:vidsell/models/enums/product_status.dart';
+import 'package:vidsell/models/store/store_phone_number.dart';
+import 'package:vidsell/core/utils/phone_validator.dart';
 import 'package:vidsell/models/product/product.dart';
 
 class MockListingRepository implements ListingRepository {
@@ -38,14 +40,14 @@ class MockListingRepository implements ListingRepository {
       subcategoryName: draft.subcategoryName.isEmpty
           ? null
           : draft.subcategoryName,
-      status: ProductStatus.active,
+      status: ProductStatus.underReview,
       sellerId: 'mock-user',
       categoryId: draft.categoryId,
       subcategoryId: draft.subcategoryId.isEmpty ? null : draft.subcategoryId,
       cityId: draft.cityId,
       city: draft.city,
       sellerName: draft.sellerName,
-      sellerPhone: draft.phone,
+      sellerPhone: _phoneNumber(draft.phone),
       brand: draft.brand,
       model: draft.model,
       condition: ProductCondition.fromCode(draft.condition.name.toUpperCase()),
@@ -67,4 +69,13 @@ class MockListingRepository implements ListingRepository {
     'cosmetics' => ProductCategory.cosmetics,
     _ => ProductCategory.unknown,
   };
+
+  StorePhoneNumber? _phoneNumber(String value) {
+    final country = PhoneValidator.detect(value);
+    if (country == null) return null;
+    return StorePhoneNumber(
+      countryCode: country.dialCode,
+      phoneNumber: PhoneValidator.national(country, value)!,
+    );
+  }
 }

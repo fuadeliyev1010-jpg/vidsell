@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
+import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/features/cabinet/pages/business_edit_profile_page.dart';
@@ -14,6 +18,7 @@ import 'package:vidsell/features/cabinet/pages/business_statistics_page.dart';
 import 'package:vidsell/features/cabinet/pages/business_settings_page.dart';
 import 'package:vidsell/features/cabinet/pages/cabinet_page.dart';
 import 'package:vidsell/features/cabinet/pages/wallet_page.dart';
+import 'package:vidsell/features/cabinet/widgets/store_status_banner.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 import 'package:vidsell/models/store/my_store.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
@@ -102,6 +107,10 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
                 ),
               ),
             ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 0),
+              child: StoreStatusBanner(store: _store),
+            ),
             24.height,
             _buildMenu(context),
             24.height,
@@ -129,6 +138,9 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
   }
 
   Widget _buildStoreHeader() {
+    final draft = context.read<BusinessRepository>().currentDraft;
+    final bannerPath = _store.bannerUrl ?? draft?.bannerPath;
+    final logoPath = _store.logoUrl ?? draft?.logoPath;
     return SizedBox(
       height: 94.h,
       width: double.infinity,
@@ -140,7 +152,9 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
             left: 0,
             right: 0,
             height: 94.h,
-            child: const ColoredBox(color: Color(0xFF252D3A)),
+            child:
+                _buildStoreImage(bannerPath) ??
+                const ColoredBox(color: Color(0xFF252D3A)),
           ),
           Positioned(
             left: 12.w,
@@ -152,18 +166,31 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
                 color: AppColor.bgSurfaceColor,
                 border: Border.all(color: AppColor.primaryColor, width: 3.r),
               ),
-              child: _store.logoUrl == null || _store.logoUrl!.isEmpty
-                  ? const ColoredBox(color: Color(0xFF252D3A))
-                  : Image.network(
-                      _store.logoUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const ColoredBox(color: Color(0xFF252D3A)),
-                    ),
+              child:
+                  _buildStoreImage(logoPath) ??
+                  const ColoredBox(color: Color(0xFF252D3A)),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget? _buildStoreImage(String? path) {
+    if (path == null || path.trim().isEmpty) return null;
+    final file = File(path);
+    if (file.isAbsolute) {
+      return Image.file(
+        file,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF252D3A)),
+      );
+    }
+    final resolved = resolveMediaUrl(path) ?? path;
+    return Image.network(
+      resolved,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF252D3A)),
     );
   }
 
@@ -181,20 +208,26 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
           _buildMenuItem(
             Icons.storefront_outlined,
             context.l10n.storeInfo,
-            onTap: () => context.goTo(BusinessProfilePage.owner(store: _store)),
+            onTap: () => context.goTo(
+              BusinessProfilePage.owner(
+                store: _store,
+                draft: context.read<BusinessRepository>().currentDraft,
+              ),
+            ),
           ),
           _buildMenuItem(
             Icons.format_list_bulleted,
             context.l10n.myListings,
             onTap: () => context.goTo(const BusinessListingsPage()),
           ),
-          _buildMenuItem(
-            Icons.account_balance_wallet_outlined,
-            context.l10n.wallet,
-            onTap: () {
-              context.goTo(const WalletPage());
-            },
-          ),
+          if (FeatureFlags.walletEnabledFor(context))
+            _buildMenuItem(
+              Icons.account_balance_wallet_outlined,
+              context.l10n.wallet,
+              onTap: () {
+                context.goTo(const WalletPage());
+              },
+            ),
           _buildMenuItem(
             Icons.bar_chart,
             context.l10n.statistics,

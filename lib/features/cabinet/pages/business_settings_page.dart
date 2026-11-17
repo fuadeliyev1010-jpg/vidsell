@@ -79,16 +79,24 @@ class _BusinessSettingsPageState extends State<BusinessSettingsPage> {
                           ? Icons.power_settings_new
                           : Icons.power,
                       destructive: _store.status == 'ACTIVE',
+                      filledAction: true,
                       onPressed: _toggleStoreStatus,
                     ),
                   12.height,
                   _buildActionCard(
-                    title: context.l10n.storeProfile,
+                    title: context.l10n.storeProfilePreviewTitle,
                     description: context.l10n.storeVisibilityHelp,
                     buttonText: context.l10n.viewMyStore,
                     icon: Icons.visibility_outlined,
                     onPressed: () =>
-                        context.goTo(BusinessProfilePage.owner(store: _store)),
+                        context.goTo(
+                          BusinessProfilePage.owner(
+                            store: _store,
+                            draft: context
+                                .read<BusinessRepository>()
+                                .currentDraft,
+                          ),
+                        ),
                   ),
                   12.height,
                   _buildSettingsGroup([
@@ -158,13 +166,14 @@ class _BusinessSettingsPageState extends State<BusinessSettingsPage> {
     required IconData icon,
     required VoidCallback onPressed,
     bool destructive = false,
+    bool filledAction = false,
   }) {
     final color = destructive ? AppColor.error : AppColor.activeColor;
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
         color: AppColor.bgSecondary,
-        borderRadius: BorderRadius.circular(13.r),
+        borderRadius: BorderRadius.circular(18.r),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,22 +197,38 @@ class _BusinessSettingsPageState extends State<BusinessSettingsPage> {
           14.height,
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSaving ? null : onPressed,
-              icon: Icon(icon, color: color, size: 20.sp),
-              label: Text(
-                buttonText,
-                style: TextStyle(color: color, fontSize: 14.sp),
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: Size.fromHeight(52.h),
-                padding: EdgeInsets.symmetric(horizontal: 8.w),
-                side: BorderSide(color: color, width: 0.8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14.r),
-                ),
-              ),
-            ),
+            child: filledAction
+                ? FilledButton.icon(
+                    onPressed: _isSaving ? null : onPressed,
+                    icon: Icon(icon, size: 18.sp),
+                    label: Text(buttonText),
+                    style: FilledButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: color,
+                      minimumSize: Size.fromHeight(52.h),
+                      padding: EdgeInsets.symmetric(horizontal: 8.w),
+                      textStyle: TextStyle(fontSize: 14.sp),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: _isSaving ? null : onPressed,
+                    icon: Icon(icon, color: color, size: 20.sp),
+                    label: Text(
+                      buttonText,
+                      style: TextStyle(color: color, fontSize: 14.sp),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: Size.fromHeight(52.h),
+                      padding: EdgeInsets.symmetric(horizontal: 8.w),
+                      side: BorderSide(color: color, width: 0.8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),

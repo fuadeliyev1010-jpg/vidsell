@@ -46,8 +46,10 @@ void main() {
 
       final profile = await profileRepository.fetchProfile();
       expect(profile.fullName, 'Test User');
-      expect(profile.phoneNumber, '501112233');
+      expect(profile.phoneNumber, '505005050');
       expect(profile.countryCode, '+994');
+      expect(profile.phoneVerified, isTrue);
+      expect(profile.toJson(), isNot(contains('phoneVerified')));
       final updatedProfile = await profileRepository.updateProfile(
         name: 'Updated User',
         about: '',
@@ -134,11 +136,9 @@ class _ProfileSettingsAdapter implements HttpClientAdapter {
     'id': '00000000-0000-4000-8000-000000000001',
     'fullName': fullName,
     'countryCode': '+994',
-    'phoneNumber': '501112233',
+    'phoneNumber': '505005050',
     'email': 'test@example.test',
-    'avatarUrl': fullName == 'Test User'
-        ? 'https://example.test/avatar.png'
-        : 'https://example.test/updated-avatar.png',
+    'avatarUrl': null,
     'gender': 'FEMALE',
     'role': 'BUYER',
     'createdAt': '2026-11-09T12:00:00Z',

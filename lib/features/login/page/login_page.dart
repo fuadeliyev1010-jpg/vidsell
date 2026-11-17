@@ -333,13 +333,13 @@ class _LoginPageState extends State<LoginPage> {
                                   : context.l10n.registerIntro,
                             ),
                           ),
-                          if (!_isRegistrationMode)
-                            TextButton(
-                              onPressed: () =>
-                                  context.goTo(const ForgotPasswordPage()),
-                              child: Text(context.l10n.faqForgotPassword),
-                            ),
                         ],
+                        if (!_isRegistrationMode)
+                          TextButton(
+                            onPressed: () =>
+                                context.goTo(const ForgotPasswordPage()),
+                            child: Text(context.l10n.faqForgotPassword),
+                          ),
                         14.height,
                         const LoginTermsText(),
 

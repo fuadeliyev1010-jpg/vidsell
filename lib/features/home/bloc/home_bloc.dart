@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
 import 'package:vidsell/features/home/repositories/mock_home_repository.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
 import 'package:vidsell/models/enums/feed_tab.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:vidsell/models/product/product.dart';
@@ -141,7 +142,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       emit(
         state.copyWith(
           status: HomeStatus.success,
-          listings: List.unmodifiable(page.listings),
+          listings: List.unmodifiable(retainActiveFeedItems(page.listings)),
           nextPage: page.nextPage,
           clearNextPage: page.nextPage == null,
         ),
@@ -174,7 +175,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       final page = await _fetchPage(_query, page: pageNumber);
       if (requestVersion != _requestVersion) return;
       final listings = _sortByDistance(
-        _uniqueVideoListings([...state.listings, ...page.listings]),
+        _uniqueVideoListings([
+          ...state.listings,
+          ...retainActiveFeedItems(page.listings),
+        ]),
         _query,
       );
       emit(

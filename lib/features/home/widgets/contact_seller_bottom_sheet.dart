@@ -4,11 +4,13 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
-import 'package:vidsell/core/utils/call_seller.dart';
 import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
-import 'package:vidsell/features/messages/utils/open_seller_chat.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/store/store_phone_number.dart';
+import 'package:vidsell/models/enums/seller_type.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -20,12 +22,12 @@ class ContactSellerBottomSheet extends StatelessWidget {
   });
 
   final Product listing;
-  final String? phoneNumber;
+  final StorePhoneNumber? phoneNumber;
 
   static Future<void> show(
     BuildContext context, {
     required Product listing,
-    String? phoneNumber,
+    StorePhoneNumber? phoneNumber,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -36,7 +38,8 @@ class ContactSellerBottomSheet extends StatelessWidget {
     );
   }
 
-  String? get _resolvedPhoneNumber => phoneNumber ?? listing.sellerPhone;
+  String? get _resolvedPhoneNumber =>
+      phoneNumber?.fullNumber ?? listing.sellerPhoneDisplay;
   String get _cleanPhone =>
       (_resolvedPhoneNumber ?? '').replaceAll(RegExp(r'[^0-9+]'), '');
 
@@ -214,7 +217,13 @@ class ContactSellerBottomSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              onTap: () => callSeller(context, _resolvedPhoneNumber!),
+              onTap: () => resolveAndCallSeller(
+                context,
+                directPhone: phoneNumber ?? listing.sellerPhone,
+                productId: listing.id,
+                otherUserId: listing.sellerId,
+                sellerIsStore: listing.sellerType == SellerType.store,
+              ),
             ),
             _buildDivider(),
             _buildActionTile(
@@ -264,7 +273,12 @@ class ContactSellerBottomSheet extends StatelessWidget {
             subtitle: context.l10n.chatWithVidsell,
             onTap: () {
               Navigator.pop(context);
-              openSellerChat(context, listing);
+              openChat(
+                context,
+                otherUserId: listing.sellerId ?? '',
+                productId: listing.id,
+                product: listing,
+              );
             },
           ),
           12.height,

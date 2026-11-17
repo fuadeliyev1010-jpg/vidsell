@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/core/pager/context_go.dart';
@@ -114,9 +115,11 @@ class _WalletPageState extends State<WalletPage> {
                   error: snapshot.error,
                 ),
               ),
-              16.height,
-              _buildTopUpCard(context),
-              16.height,
+              12.height,
+              if (FeatureFlags.paymentsEnabledFor(context)) ...[
+                _buildTopUpCard(context),
+                12.height,
+              ],
               _buildTransactionsSection(),
             ],
           ),
@@ -132,26 +135,26 @@ class _WalletPageState extends State<WalletPage> {
   }) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(16.r),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
       decoration: BoxDecoration(
-        color: AppColor.bgSurfaceColor,
+        color: AppColor.bgSecondary,
         borderRadius: BorderRadius.circular(16.r),
       ),
       child: Row(
         children: [
           Container(
-            width: 44.r,
-            height: 44.r,
+            width: 32.r,
+            height: 32.r,
             decoration: BoxDecoration(
               color: const Color(0xFF232D3B),
               borderRadius: BorderRadius.circular(12.r),
             ),
-            padding: EdgeInsets.all(8.r),
+            padding: EdgeInsets.all(6.r),
             child: Center(
               child: SvgPicture.asset('assets/icons/Group_wallet.svg'),
             ),
           ),
-          14.width,
+          10.width,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,10 +163,10 @@ class _WalletPageState extends State<WalletPage> {
                   context.l10n.walletBalance,
                   style: TextStyle(
                     color: Colors.grey.shade400,
-                    fontSize: 12.sp,
+                    fontSize: 10.sp,
                   ),
                 ),
-                4.height,
+                2.height,
                 Text(
                   error != null
                       ? context.l10n.genericError
@@ -176,7 +179,7 @@ class _WalletPageState extends State<WalletPage> {
                         ),
                   style: AppTextStyle.primaryText.copyWith(
                     color: Colors.white,
-                    fontSize: 18.sp,
+                    fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -196,9 +199,9 @@ class _WalletPageState extends State<WalletPage> {
   Widget _buildTopUpCard(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(16.r),
+      padding: EdgeInsets.all(12.r),
       decoration: BoxDecoration(
-        color: AppColor.bgSurfaceColor,
+        color: AppColor.bgSecondary,
         borderRadius: BorderRadius.circular(16.r),
       ),
       child: Column(
@@ -208,46 +211,57 @@ class _WalletPageState extends State<WalletPage> {
             context.l10n.topUpBalance,
             style: AppTextStyle.primaryText.copyWith(
               color: Colors.white,
-              fontSize: 16.sp,
+              fontSize: 14.sp,
               fontWeight: FontWeight.w600,
             ),
           ),
-          16.height,
-          TextField(
-            controller: _amountController,
-            keyboardType: TextInputType.number,
-            style: TextStyle(color: Colors.white, fontSize: 14.sp),
-            onChanged: (val) {
-              if (_selectedQuickAmount != null &&
-                  val != _selectedQuickAmount.toString()) {
-                setState(() {
-                  _selectedQuickAmount = null;
-                });
-              }
-            },
-            decoration: InputDecoration(
-              hintText: context.l10n.amountToPay,
-              hintStyle: TextStyle(
-                color: Colors.grey.shade500,
-                fontSize: 14.sp,
-              ),
-              filled: true,
-              fillColor: const Color(0xFF222B38),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 16.w,
-                vertical: 14.h,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.r),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12.r),
-                borderSide: BorderSide(color: AppColor.activeColor, width: 1.w),
+          10.height,
+          SizedBox(
+            height: 40.h,
+            child: TextField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              style: TextStyle(color: Colors.white, fontSize: 13.sp),
+              onChanged: (val) {
+                if (_selectedQuickAmount != null &&
+                    val != _selectedQuickAmount.toString()) {
+                  setState(() {
+                    _selectedQuickAmount = null;
+                  });
+                }
+              },
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: context.l10n.amountToPay,
+                hintStyle: TextStyle(
+                  color: Colors.grey.shade500,
+                  fontSize: 12.sp,
+                ),
+                filled: true,
+                fillColor: AppColor.bgSecondary,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12.w,
+                  vertical: 10.h,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                  borderSide: const BorderSide(color: AppColor.borderSubtle),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                  borderSide: const BorderSide(color: AppColor.borderSubtle),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                  borderSide: BorderSide(
+                    color: AppColor.activeColor,
+                    width: 1.w,
+                  ),
+                ),
               ),
             ),
           ),
-          14.height,
+          10.height,
           Row(
             children: _quickAmounts.map((amount) {
               final isSelected = _selectedQuickAmount == amount;
@@ -258,12 +272,12 @@ class _WalletPageState extends State<WalletPage> {
                     onTap: () => _selectQuickAmount(amount),
                     borderRadius: BorderRadius.circular(10.r),
                     child: Container(
-                      padding: EdgeInsets.symmetric(vertical: 12.h),
+                      padding: EdgeInsets.symmetric(vertical: 10.h),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: isSelected
                             ? AppColor.activeColor
-                            : const Color(0xFF222B38),
+                            : AppColor.bgElevated,
                         borderRadius: BorderRadius.circular(10.r),
                       ),
                       child: Text(
@@ -272,7 +286,7 @@ class _WalletPageState extends State<WalletPage> {
                           color: isSelected
                               ? Colors.white
                               : Colors.grey.shade300,
-                          fontSize: 14.sp,
+                          fontSize: 12.sp,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -282,10 +296,10 @@ class _WalletPageState extends State<WalletPage> {
               );
             }).toList(),
           ),
-          20.height,
+          12.height,
           SizedBox(
             width: double.infinity,
-            height: 48.h,
+            height: 40.h,
             child: ElevatedButton(
               onPressed: () async {
                 final l10n = context.l10n;
@@ -329,20 +343,23 @@ class _WalletPageState extends State<WalletPage> {
                     _walletFuture = walletFuture;
                     _transactionsFuture = transactionsFuture;
                   });
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(l10n.topUpSuccessMessage)),
+                  );
                 }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColor.activeColor,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
+                  borderRadius: BorderRadius.circular(11.r),
                 ),
               ),
               child: Text(
                 context.l10n.topUpBalance,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 15.sp,
+                  fontSize: 13.sp,
                   fontWeight: FontWeight.w600,
                 ),
               ),

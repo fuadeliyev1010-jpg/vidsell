@@ -9,14 +9,24 @@ class InactiveListingActionBottomSheet extends StatelessWidget {
   final VoidCallback onStatusChange;
   final VoidCallback onDelete;
   final String? statusActionLabel;
+  final IconData statusActionIcon;
   final bool showStatusAction;
+  final bool showPromotionAction;
+  final VoidCallback? onPromotion;
+  final bool showMarkSoldAction;
+  final VoidCallback? onMarkSold;
 
   const InactiveListingActionBottomSheet({
     super.key,
     required this.onStatusChange,
     required this.onDelete,
     this.statusActionLabel,
+    this.statusActionIcon = Icons.check_circle_outline,
     this.showStatusAction = true,
+    this.showPromotionAction = false,
+    this.onPromotion,
+    this.showMarkSoldAction = false,
+    this.onMarkSold,
   });
 
   @override
@@ -59,10 +69,78 @@ class InactiveListingActionBottomSheet extends StatelessWidget {
                     ),
                     elevation: 0,
                   ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(statusActionIcon, color: Colors.white, size: 20.sp),
+                      SizedBox(width: 8.w),
+                      Text(
+                        statusActionLabel ?? context.l10n.activate,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              12.height,
+            ],
+            if (showPromotionAction && onPromotion != null) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 48.h,
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onPromotion!();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColor.activeColor,
+                    side: const BorderSide(color: AppColor.activeColor),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.rocket_launch_outlined, size: 20.sp),
+                      SizedBox(width: 8.w),
+                      Text(
+                        context.l10n.listingBoostButton,
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              12.height,
+            ],
+            if (showMarkSoldAction && onMarkSold != null) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 48.h,
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onMarkSold!();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
                   child: Text(
-                    statusActionLabel ?? context.l10n.activate,
+                    context.l10n.markListingSold,
                     style: TextStyle(
-                      color: Colors.white,
                       fontSize: 15.sp,
                       fontWeight: FontWeight.w600,
                     ),
@@ -76,13 +154,24 @@ class InactiveListingActionBottomSheet extends StatelessWidget {
                 Navigator.pop(context);
                 onDelete();
               },
-              child: Text(
-                context.l10n.delete,
-                style: TextStyle(
-                  color: Colors.redAccent,
-                  fontSize: 15.sp,
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                    size: 20.sp,
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    context.l10n.delete,
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
             4.height,

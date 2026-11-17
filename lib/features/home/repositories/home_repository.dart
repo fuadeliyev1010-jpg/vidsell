@@ -9,6 +9,7 @@ abstract interface class HomeRepository {
     int size = 5,
     String? categoryId,
     String? subcategoryId,
+    String? brand,
     String? cityId,
     String? sellerId,
     FeedTab tab = FeedTab.forYou,

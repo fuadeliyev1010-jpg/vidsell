@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
 
 extension AppLocalizationsContext on BuildContext {
@@ -15,4 +16,28 @@ extension AppLocalizationsErrorMessages on AppLocalizations {
     'CONNECTIONERROR' => serverUnavailable,
     _ => authRequestFailed,
   };
+
+  String localizedApiError(Object error) {
+    if (error is! ApiException) return genericError;
+    final code = (error.code ?? error.apiError?.messageKey ?? '')
+        .trim()
+        .toUpperCase();
+    return switch (code) {
+      'VALIDATION_FAILED' || 'ERROR.VALIDATION.FAILED' => genericError,
+      'UNAUTHORIZED' || 'AUTHENTICATION_REQUIRED' => authRequestFailed,
+      'FORBIDDEN' || 'ACCESS_DENIED' => permissionDenied,
+      'NOT_FOUND' || 'RESOURCE_NOT_FOUND' => noResults,
+      'ERROR_PRODUCT_STATUS_TRANSITION_NOT_ALLOWED' =>
+        listingStatusTransitionNotAllowed,
+      'STATUS_CHANGE_NOT_ALLOWED' => listingStatusTransitionNotAllowed,
+      'ERROR_WALLET_INSUFFICIENT_BALANCE' ||
+      'ERROR_INSUFFICIENT_BALANCE' ||
+      'INSUFFICIENT_BALANCE' => promotionInsufficientBalance,
+      'ERROR_PAYMENT_MOCK_DISABLED' => topUpPaymentUnavailable,
+      'MONETIZATION_DISABLED' => 'Bu özellik şu anda kullanılamıyor',
+      'CONNECTIONERROR' => serverUnavailable,
+      'CONNECTIONTIMEOUT' || 'RECEIVETIMEOUT' || 'SENDTIMEOUT' => serverTimeout,
+      _ => genericError,
+    };
+  }
 }

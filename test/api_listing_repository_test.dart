@@ -47,7 +47,7 @@ void main() {
       );
 
       expect(product.id, 'product-1');
-      expect(product.status, ProductStatus.active);
+      expect(product.status, ProductStatus.underReview);
       expect(adapter.productRequest!.data, {
         'title': 'Phone',
         'description': 'Description',
@@ -95,7 +95,7 @@ void main() {
 
       final product = await repository.createListing(_draft());
 
-      expect(product.status, ProductStatus.active);
+      expect(product.status, ProductStatus.underReview);
       expect(
         adapter.productRequest!.data,
         containsPair('imageUrls', <String>[]),
@@ -196,7 +196,7 @@ const _productResponse = {
   'city': 'Baku',
   'condition': 'USED',
   'viewCount': 0,
-  'status': 'ACTIVE',
+  'status': 'UNDER_REVIEW',
   'promotionType': 'NONE',
   'promotionEndsAt': null,
   'imageUrls': '[]',

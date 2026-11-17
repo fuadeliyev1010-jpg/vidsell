@@ -15,13 +15,15 @@ const categoryBrandChips = [
   'Huawei',
 ];
 
-bool categoryShowsBrandChips(String? categoryId) {
+bool categoryShowsBrandChips(String? categoryId, String? subcategoryId) {
   final normalized = categoryId?.toUpperCase();
-  return normalized == 'ELECTRONICS' ||
-      CategoryItem.categories.any(
-        (category) =>
-            category.apiCode == 'ELECTRONICS' && category.id == categoryId,
-      );
+  final normalizedSubcategory = subcategoryId?.toUpperCase();
+  return (normalized == 'ELECTRONICS' ||
+          CategoryItem.categories.any(
+            (category) =>
+                category.apiCode == 'ELECTRONICS' && category.id == categoryId,
+          )) &&
+      const {'PHONES', 'COMPUTERS', 'TABLETS'}.contains(normalizedSubcategory);
 }
 
 bool shouldShowCategoryChipRow(List<Subcategory> subcategories) =>
@@ -74,8 +76,21 @@ class CategoryChipRows extends StatelessWidget {
             },
           ),
         ),
-        if (categoryShowsBrandChips(categoryId)) ...[
+        if (categoryShowsBrandChips(categoryId, selectedSubcategoryId)) ...[
           8.height,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 6.h),
+              child: Text(
+                context.l10n.brands,
+                style: AppTextStyle.primaryText.copyWith(
+                  color: AppColor.secondaryTextColor,
+                  fontSize: 11.sp,
+                ),
+              ),
+            ),
+          ),
           SizedBox(
             height: 38.h,
             child: ListView.separated(

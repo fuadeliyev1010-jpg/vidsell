@@ -6,6 +6,7 @@ import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
+import 'package:vidsell/models/enums/report_reason.dart';
 
 import 'package:vidsell/l10n/app_localizations.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
@@ -29,14 +30,14 @@ class _ReportListingPageState extends State<ReportListingPage> {
   bool _isSubmitting = false;
   final TextEditingController _descriptionController = TextEditingController();
 
-  List<String> _reasons(AppLocalizations l10n) => [
-    l10n.reportSpam,
-    l10n.reportListingNotCurrent,
-    l10n.reportProhibitedItem,
-    l10n.reportDuplicate,
-    l10n.reportWrongCategory,
-    l10n.reportFraud,
-    l10n.other,
+  List<(String, ReportReason)> _reasons(AppLocalizations l10n) => [
+    (l10n.reportSpam, ReportReason.spam),
+    (l10n.reportProhibitedItem, ReportReason.prohibitedItem),
+    (l10n.reportDuplicate, ReportReason.duplicate),
+    (l10n.reportWrongCategory, ReportReason.wrongCategory),
+    (l10n.reportFraud, ReportReason.fraud),
+    (l10n.reportMisleading, ReportReason.misleading),
+    (l10n.other, ReportReason.other),
   ];
 
   @override
@@ -47,7 +48,7 @@ class _ReportListingPageState extends State<ReportListingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final reasons = _reasons(context.l10n);
+    final reasons = _reasons(context.l10n).map((reason) => reason.$1).toList();
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       body: SafeArea(
@@ -258,7 +259,7 @@ class _ReportListingPageState extends State<ReportListingPage> {
   }
 
   Future<void> _submitReport() async {
-    final reason = _reasons(context.l10n)[_selectedReasonIndex!];
+    final reason = _reasons(context.l10n)[_selectedReasonIndex!].$2.code;
     setState(() => _isSubmitting = true);
     try {
       await (widget.repository ?? context.read<EngagementRepository>())

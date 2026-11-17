@@ -26,6 +26,7 @@ class ProductCard extends StatefulWidget {
   final Product product;
   final VoidCallback? onTap;
   final VoidCallback? onFavoriteToggle;
+  final bool showFavoriteButton;
   final Object? playbackGroup;
   final String? videoUrl;
   final String? hlsUrl;
@@ -36,6 +37,7 @@ class ProductCard extends StatefulWidget {
     required this.product,
     this.onTap,
     this.onFavoriteToggle,
+    this.showFavoriteButton = true,
     this.playbackGroup,
     this.videoUrl,
     this.hlsUrl,
@@ -61,8 +63,11 @@ class _ProductCardState extends State<ProductCard> {
       ) ??
       widget.videoUrl;
 
-  String get _imagePath =>
-      _product.imageUrls.isEmpty ? '' : _product.imageUrls.first;
+  String get _imagePath => _product.thumbnailUrl?.trim().isNotEmpty == true
+      ? _product.thumbnailUrl!.trim()
+      : _product.imageUrls.isEmpty
+      ? ''
+      : _product.imageUrls.first;
 
   String get _price => _formattedPrice(_product);
 
@@ -235,7 +240,7 @@ class _ProductCardState extends State<ProductCard> {
         listing: product,
         price: _price,
         title: product.title,
-        city: product.city ?? 'İstanbul',
+        city: product.city ?? '',
         subCategory: product.subcategoryDisplay.isNotEmpty
             ? product.subcategoryDisplay
             : product.brand,
@@ -277,12 +282,14 @@ class _ProductCardState extends State<ProductCard> {
 
   @override
   Widget build(BuildContext context) {
-    final favoriteStore = context.watch<FavoritesCubit>();
+    final favoriteStore = widget.showFavoriteButton
+        ? context.watch<FavoritesCubit>()
+        : null;
     final product = _product;
     final listingId = product.id;
     final isFavorite = listingId.isEmpty
         ? _isFavorite
-        : favoriteStore.isFavorite(listingId);
+        : favoriteStore?.isFavorite(listingId) ?? _isFavorite;
     final location = product.localizedLocation(context.l10n);
     final timeAgo = _localizedTimeAgo(product, context.l10n);
 
@@ -337,31 +344,35 @@ class _ProductCardState extends State<ProductCard> {
               ),
 
               // ── Favourite button ─────────────────────────────────────────
-              Positioned(
-                right: 8.w,
-                top: 12.h,
-                child: InkWell(
-                  onTap: () {
-                    final nextValue = !isFavorite;
-                    if (listingId.isEmpty) {
-                      setState(() => _isFavorite = nextValue);
-                      widget.onFavoriteToggle?.call();
-                      return;
-                    }
-                    _toggleFavorite(favoriteStore, listingId, nextValue);
-                  },
-                  borderRadius: BorderRadius.circular(20.r),
-                  child: SvgPicture.asset(
-                    'assets/icons/red_like_icon.dart.svg',
-                    colorFilter: ColorFilter.mode(
-                      isFavorite ? Colors.red : AppColor.secondaryTextColor,
-                      BlendMode.srcIn,
+              if (widget.showFavoriteButton)
+                Positioned(
+                  right: 8.w,
+                  top: 12.h,
+                  child: InkWell(
+                    onTap: () {
+                      final nextValue = !isFavorite;
+                      if (listingId.isEmpty) {
+                        setState(() => _isFavorite = nextValue);
+                        widget.onFavoriteToggle?.call();
+                        return;
+                      }
+                      final store = favoriteStore;
+                      if (store != null) {
+                        _toggleFavorite(store, listingId, nextValue);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(20.r),
+                    child: SvgPicture.asset(
+                      'assets/icons/red_like_icon.dart.svg',
+                      colorFilter: ColorFilter.mode(
+                        isFavorite ? Colors.red : AppColor.secondaryTextColor,
+                        BlendMode.srcIn,
+                      ),
+                      width: 24.w,
+                      height: 24.h,
                     ),
-                    width: 24.w,
-                    height: 24.h,
                   ),
                 ),
-              ),
 
               // ── Bottom details ───────────────────────────────────────────
               Positioned(
@@ -381,6 +392,7 @@ class _ProductCardState extends State<ProductCard> {
                             color: AppColor.activeColor,
                             fontSize: 10.sp,
                             fontWeight: FontWeight.w600,
+                            fontFamilyFallback: const ['Roboto'],
                           ),
                         ),
                       ],

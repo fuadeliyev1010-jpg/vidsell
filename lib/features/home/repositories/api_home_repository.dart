@@ -1,6 +1,7 @@
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/page_response_parser.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
 import 'package:vidsell/models/video/feed_item.dart';
 import 'package:vidsell/models/common/page_response.dart';
 import 'package:vidsell/models/enums/feed_tab.dart';
@@ -17,6 +18,7 @@ class ApiHomeRepository implements HomeRepository {
     int size = 5,
     String? categoryId,
     String? subcategoryId,
+    String? brand,
     String? cityId,
     String? sellerId,
     FeedTab tab = FeedTab.forYou,
@@ -29,6 +31,7 @@ class ApiHomeRepository implements HomeRepository {
         productsOnly ||
         categoryId != null ||
         subcategoryId != null ||
+        brand != null ||
         cityId != null ||
         sellerId != null ||
         sellerType != null;
@@ -40,6 +43,7 @@ class ApiHomeRepository implements HomeRepository {
               'size': size,
               'category': ?_categoryCode(categoryId),
               'subcategory': ?subcategoryId?.toUpperCase(),
+              'brand': ?brand,
               'city': ?cityId,
               'sellerId': ?sellerId,
               'sellerType': ?sellerType?.code,
@@ -64,7 +68,13 @@ class ApiHomeRepository implements HomeRepository {
         requestedPage: page - 1,
       );
       return PageResponse(
-        items: responsePage.items,
+        items: responsePage.items
+            .map(
+              (item) =>
+                  item.copyWith(products: retainActiveProducts(item.products)),
+            )
+            .where((item) => item.products.isNotEmpty)
+            .toList(growable: false),
         page: responsePage.page,
         size: responsePage.size,
         totalElements: responsePage.totalElements,
@@ -78,7 +88,7 @@ class ApiHomeRepository implements HomeRepository {
       requestedPage: page,
     );
     return PageResponse(
-      items: responsePage.items,
+      items: retainActiveFeedItems(responsePage.items),
       page: responsePage.page,
       size: responsePage.size,
       totalElements: responsePage.totalElements,

@@ -329,6 +329,7 @@ class MockHomeRepository implements HomeRepository {
       id: id,
       title: title,
       price: price,
+      status: ProductStatus.active,
       currency: currency,
       imageUrls: const [_thumbnailUrl],
       categoryId: categoryId,
@@ -366,6 +367,7 @@ class MockHomeRepository implements HomeRepository {
     int size = 5,
     String? categoryId,
     String? subcategoryId,
+    String? brand,
     String? cityId,
     String? sellerId,
     FeedTab tab = FeedTab.forYou,
@@ -390,6 +392,7 @@ class MockHomeRepository implements HomeRepository {
           if (product == null) {
             return categoryId == null &&
                 subcategoryId == null &&
+                brand == null &&
                 cityId == null &&
                 sellerId == null;
           }
@@ -397,6 +400,11 @@ class MockHomeRepository implements HomeRepository {
             return false;
           }
           if (subcategoryId != null && product.subcategoryId != subcategoryId) {
+            return false;
+          }
+          if (brand != null &&
+              !product.brand.toLowerCase().contains(brand.toLowerCase()) &&
+              !product.title.toLowerCase().contains(brand.toLowerCase())) {
             return false;
           }
           if (cityId != null && product.cityId != cityId) return false;

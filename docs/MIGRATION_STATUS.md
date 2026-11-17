@@ -33,20 +33,34 @@ Use `--dart-define=BACKEND_MODE=mock` to select mock mode. Do not put credential
 | Area | Finding |
 |---|---|
 | `ProductSubcategory` category mapping | All 24 codes are verified, but neither `enums.json` nor OpenAPI defines their category associations. OpenAPI's subcategory operation declares no category query parameter; the available backend endpoint returned all codes for every category query. The mapping remains unresolved. |
+| Store edit during application | The refreshed spec documents `PUT /storefronts/me`, but does not state whether it is accepted while the store status is `APPLICATION`; verify against the live API. |
+| Store title (ünvan) | No backend field exists; this field remains local-only. |
+| Account changes | No change-password or change-phone operation exists. |
+| Messaging | No delete-single-message or clear-chat endpoint exists; those actions remain disabled. |
+| Store discovery | No public storefront-directory endpoint exists; the API-mode Stores screen remains unavailable. |
+| Individual seller phone | No seller phone is exposed for individual sellers. |
 
 ## Contract notes
 
 - backend returns relative media URLs; client resolves them against the API origin.
 - `POST /storefronts/{sellerId}/call-log` has no request body in OpenAPI.
-- Neither `ProductResponse` nor the public `StoreProfileResponse` contains a phone field; API-mode call controls are hidden until the backend exposes a number.
-- Product image upload is not defined; API listing creation only submits hosted URLs in `imageUrls`.
+- `POST /images` accepts multipart field `file` and returns `ImageResponse`. The contract sets no MIME-type or file-size limits; the app relies on image-only pickers and rejects missing or empty files.
+- Store logo, banner, and profile avatar images upload through `/images`; the resulting URL is sent through `PUT /storefronts/me` or `PUT /users/me`.
+- `StoreApplicationRequest` accepts `name`, `category`, `categories`, `logoUrl`, `bannerUrl`, `description`, `city`, `address`, `contactEmail`, `phoneNumbers`, `shortNumber`, `open24Hours`, `workingHours`, `latitude`, and `longitude`. The schema requires `contactEmail`, `name`, and the `phoneNumbers` array (0–5 entries); categories allow 1–6 values. The UI still requires a category although the refreshed schema no longer marks `category` required.
+- `UpdateStoreRequest` also accepts `city`, `address`, `contactEmail`, `phoneNumbers` (1–5 entries), `shortNumber`, and `categories` (1–6 values). `slogan` remains absent from the application request, so it is sent in the follow-up `PUT /storefronts/me` together with the other editable details.
+- `StoreProfileResponse.store` references `StoreResponse`, so its public payload includes `city`, `address`, `contactEmail`, `phoneNumbers`, `shortNumber`, and `categories`. `StoreView` separately includes city/contact email/phone numbers/short number/categories but has no address field.
+- Product creation still submits hosted URLs in `imageUrls`; the new generic image endpoint is not wired into the product form.
+- Store application has no dedicated OTP/phone-verification operation. The cabinet user is already authenticated; do not repurpose `/auth/verify-otp`, which returns a password-reset token.
 
 ## Questions for the backend developer
 
 1. Can the backend publish the authoritative category association for each `ProductSubcategory` code?
-2. Is a product-image upload endpoint planned, or should clients continue to submit externally hosted URLs only?
-3. Will seller phone become available through `ProductResponse`, the public storefront response, or a separate consent-aware endpoint?
-4. GET /products/subcategories returns a flat list with no category relation; client uses a hard-coded map until the backend adds a category filter or returns {value, category}.
+2. Is `PUT /storefronts/me` accepted while the store status is `APPLICATION`?
+3. Can the backend add a store title (ünvan) field?
+4. Are change-password and change-phone operations planned?
+5. Can the backend add a public storefront-directory endpoint?
+6. Will seller phone become available for individual sellers through a consent-aware response or endpoint?
+7. Can the backend add delete-single-message or clear-chat support?
 
 ## Manual device checklist
 

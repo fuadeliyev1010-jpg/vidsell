@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/network/api_client.dart';
-import 'package:vidsell/features/discover/models/city.dart';
 import 'package:vidsell/features/discover/models/subcategory.dart';
-import 'package:vidsell/features/discover/repositories/city_repository.dart';
 import 'package:vidsell/features/discover/repositories/subcategory_repository.dart';
 
 class ApiSubcategoryRepository implements SubcategoryRepository {
@@ -62,28 +60,5 @@ class ApiSubcategoryRepository implements SubcategoryRepository {
       }
       rethrow;
     }
-  }
-}
-
-class ApiCityRepository implements CityRepository {
-  ApiCityRepository(this._client);
-
-  final ApiClient _client;
-
-  @override
-  Future<List<City>> fetchCities() async {
-    final data = await _client.get('/products/cities');
-    if (data is! List) {
-      throw StateError('Invalid product cities response.');
-    }
-    return List.unmodifiable(
-      data.map((city) {
-        if (city is! String || city.trim().isEmpty) {
-          throw StateError('Invalid product city value.');
-        }
-        final name = city.trim();
-        return City(id: name, name: name);
-      }),
-    );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_svg/svg.dart';
@@ -6,19 +7,23 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/services/location_permission_service.dart';
-import 'package:vidsell/core/utils/call_seller.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/search_text_field.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/features/discover/pages/filter_page.dart';
 import 'package:vidsell/features/discover/utils/product_localization.dart';
+import 'package:vidsell/features/home/utils/seller_listings.dart';
 import 'package:vidsell/features/discover/widgets/map_listing_card.dart';
 import 'package:vidsell/features/home/widgets/product_details_sheet.dart';
-import 'package:vidsell/features/messages/utils/open_seller_chat.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/models/product/map_pin.dart';
 import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/enums/seller_type.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -56,7 +61,9 @@ MapPin? _mapPinFor(Product product, List<MapPin>? mapPins) {
 }
 
 Widget _productImage(Product product, double size) {
-  final imagePath = product.imageUrls.isEmpty ? '' : product.imageUrls.first;
+  final imagePath =
+      product.thumbnailUrl ??
+      (product.imageUrls.isEmpty ? '' : product.imageUrls.first);
   final fallback = _imageFallback(size);
   if (imagePath.startsWith('http')) {
     return Image.network(
@@ -261,9 +268,11 @@ class _ListingMapViewState extends State<ListingMapView> {
               listing: item,
               onMessage: (message) {
                 Navigator.of(context).pop();
-                openSellerChat(
+                openChat(
                   context,
-                  item,
+                  otherUserId: item.sellerId ?? '',
+                  productId: item.id,
+                  product: item,
                   initialMessage: message.isEmpty ? null : message,
                 );
               },
@@ -421,7 +430,11 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
       final item = widget.listings[index];
       final pin = _pinFor(item);
       if (pin == null) continue;
-      if (_vipOnly && !item.isVip) continue;
+      if (FeatureFlags.promotionsEnabledFor(context) &&
+          _vipOnly &&
+          !item.isVip) {
+        continue;
+      }
       if (query.isNotEmpty &&
           !item.title.toLowerCase().contains(query) &&
           !item.brand.toLowerCase().contains(query)) {
@@ -506,7 +519,7 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (item.isVip) ...[
+          if (item.isVip && FeatureFlags.promotionsEnabledFor(context)) ...[
             Icon(
               Icons.workspace_premium_rounded,
               color: foreground,
@@ -682,7 +695,25 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
                           final item = widget.listings[itemIndex];
                           return MapListingCard(
                             listing: item,
-                            onCall: () => callSeller(context, item.sellerPhone),
+                            onCall:
+                                isOwnSeller(
+                                  context
+                                      .read<AuthBloc>()
+                                      .state
+                                      .session
+                                      ?.user
+                                      .id,
+                                  item.sellerId,
+                                )
+                                ? null
+                                : () => resolveAndCallSeller(
+                                    context,
+                                    directPhone: item.sellerPhone,
+                                    productId: item.id,
+                                    otherUserId: item.sellerId,
+                                    sellerIsStore:
+                                        item.sellerType == SellerType.store,
+                                  ),
                             onDirections: () => _openDirections(item),
                             onTap: () => _showDetails(item),
                           );
@@ -779,13 +810,15 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
       padding: EdgeInsets.symmetric(horizontal: 2.w),
       child: Row(
         children: [
-          _buildFilterChip(
-            'VIP ($visibleCount)',
-            selected: _vipOnly,
-            onTap: () => _update(() => _vipOnly = !_vipOnly),
-            vip: true,
-          ),
-          7.width,
+          if (FeatureFlags.promotionsEnabledFor(context)) ...[
+            _buildFilterChip(
+              'VIP ($visibleCount)',
+              selected: _vipOnly,
+              onTap: () => _update(() => _vipOnly = !_vipOnly),
+              vip: true,
+            ),
+            7.width,
+          ],
           _buildFilterChip(
             'Open now',
             selected: _openNowOnly,
@@ -878,9 +911,11 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
         listing: item,
         onMessage: (message) {
           Navigator.of(context).pop();
-          openSellerChat(
+          openChat(
             context,
-            item,
+            otherUserId: item.sellerId ?? '',
+            productId: item.id,
+            product: item,
             initialMessage: message.isEmpty ? null : message,
           );
         },
@@ -895,7 +930,19 @@ class _FullScreenMapPageState extends State<FullScreenMapPage> {
   Widget _buildSelectedListingCard(Product item) {
     return MapListingCard(
       listing: item,
-      onCall: () => callSeller(context, item.sellerPhone),
+      onCall:
+          isOwnSeller(
+            context.read<AuthBloc>().state.session?.user.id,
+            item.sellerId,
+          )
+          ? null
+          : () => resolveAndCallSeller(
+              context,
+              directPhone: item.sellerPhone,
+              productId: item.id,
+              otherUserId: item.sellerId,
+              sellerIsStore: item.sellerType == SellerType.store,
+            ),
       onDirections: () => _openDirections(item),
       onTap: () => _showDetails(item),
     );

@@ -9,6 +9,7 @@ import '../enums/product_status.dart';
 import '../enums/product_subcategory.dart';
 import '../enums/promotion_type.dart';
 import '../enums/seller_type.dart';
+import '../store/store_phone_number.dart';
 
 class Product {
   const Product({
@@ -30,6 +31,7 @@ class Product {
     this.promotionType,
     this.promotionTypeLabel,
     this.imageUrls = const [],
+    this.thumbnailUrl,
     this.averageRating,
     this.reviewCount = 0,
     this.viewCount = 0,
@@ -84,6 +86,7 @@ class Product {
   final PromotionType? promotionType;
   final String? promotionTypeLabel;
   final List<String> imageUrls;
+  final String? thumbnailUrl;
   final double? averageRating;
   final int reviewCount;
   final int viewCount;
@@ -93,7 +96,7 @@ class Product {
   final String? sellerName;
   final String? sellerHandle;
   final String? sellerAvatarUrl;
-  final String? sellerPhone;
+  final StorePhoneNumber? sellerPhone;
   final String? businessId;
   final String? categoryId;
   final String? subcategoryId;
@@ -120,80 +123,92 @@ class Product {
   final DateTime? updatedAt;
 
   List<String> get mediaUrls => imageUrls;
+  String? get sellerPhoneDisplay => sellerPhone?.fullNumber;
 
-  factory Product.fromJson(Map<String, dynamic> json, {String? mediaOrigin}) =>
-      Product(
-        id: '${json['id'] ?? json['productId'] ?? ''}',
-        title: '${json['title'] ?? ''}',
-        price: _double(json['price']),
-        originalPrice: _doubleOrNull(json['originalPrice']),
-        discountPercent: _doubleOrNull(json['discountPercent']),
-        currency: '${json['currency'] ?? fallbackCurrencyCode}',
-        description: '${json['description'] ?? ''}',
-        category: _category(json['category']),
-        categoryLabel: json['categoryLabel'] as String?,
-        subcategory: json['subcategory'] == null
-            ? null
-            : ProductSubcategory.fromCode(json['subcategory']),
-        city: json['city'] as String?,
-        condition: _condition(json['condition']),
-        conditionLabel: json['conditionLabel'] as String?,
-        status: _status(json['status']),
-        statusLabel: json['statusLabel'] as String?,
-        promotionType: json['promotionType'] == null
-            ? null
-            : PromotionType.fromCode(
-                json['promotionType']?.toString().toUpperCase(),
-              ),
-        promotionTypeLabel: json['promotionTypeLabel'] as String?,
-        imageUrls: _strings(
-          json['imageUrls'] ??
-              [if (json['imageUrl'] is String) json['imageUrl'] as String],
-        ).map((url) => _resolveMedia(url, mediaOrigin)).nonNulls.toList(),
-        averageRating: _doubleOrNull(json['averageRating']),
-        reviewCount: _int(json['reviewCount']),
-        viewCount: _int(json['viewCount']),
-        shareCount: _int(json['shareCount']),
-        distanceKm: _doubleOrNull(json['distanceKm']),
-        sellerId: json['sellerId'] as String?,
-        sellerName:
-            json['sellerName'] as String? ?? json['sellerFullName'] as String?,
-        sellerHandle: json['sellerHandle'] as String?,
-        sellerAvatarUrl: _resolveMedia(
-          json['sellerAvatarUrl'] as String? ?? json['sellerAvatar'] as String?,
-          mediaOrigin,
-        ),
-        businessId: json['businessId']?.toString(),
-        categoryId: json['categoryId']?.toString(),
-        subcategoryId: json['subcategoryId']?.toString(),
-        subcategoryName: json['subcategoryName'] as String?,
-        subcategoryLabel: json['subcategoryLabel'] as String?,
-        cityId: json['cityId']?.toString(),
-        shareUrl: json['shareUrl'] as String? ?? json['shareLink'] as String?,
-        listingNumber: json['listingNumber']?.toString(),
-        isFavorite: json['isFavorite'] == true,
-        isVip: json['isVip'] == true || json['isPremium'] == true,
-        latitude: _doubleOrNull(json['latitude']),
-        longitude: _doubleOrNull(json['longitude']),
-        brand: json['brand'] as String? ?? '',
-        model: json['model'] as String? ?? json['modelName'] as String? ?? '',
-        color: json['color'] as String? ?? '',
-        storage: json['storage'] as String? ?? '',
-        simCard: json['simCard'] as String? ?? '',
-        deliveryLabel: json['delivery'] as String? ?? '',
-        deliveryType: json['deliveryType'] == null
-            ? null
-            : DeliveryType.fromCode(
-                json['deliveryType']?.toString().toUpperCase(),
-              ),
-        deliveryTypeLabel: json['deliveryTypeLabel'] as String?,
-        sellerType: json['sellerType'] == null
-            ? null
-            : SellerType.fromCode(json['sellerType']?.toString().toUpperCase()),
-        sellerTypeLabel: json['sellerTypeLabel'] as String?,
-        createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
-        updatedAt: DateTime.tryParse('${json['updatedAt'] ?? ''}'),
-      );
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    String? mediaOrigin,
+  }) => Product(
+    id: '${json['id'] ?? json['productId'] ?? ''}',
+    title: '${json['title'] ?? ''}',
+    price: _double(json['price']),
+    originalPrice: _doubleOrNull(json['originalPrice']),
+    discountPercent: _doubleOrNull(json['discountPercent']),
+    currency: '${json['currency'] ?? fallbackCurrencyCode}',
+    description: '${json['description'] ?? ''}',
+    category: _category(json['category']),
+    categoryLabel: json['categoryLabel'] as String?,
+    subcategory: json['subcategory'] == null
+        ? null
+        : ProductSubcategory.fromCode(json['subcategory']),
+    city: json['city'] as String?,
+    condition: _condition(json['condition']),
+    conditionLabel: json['conditionLabel'] as String?,
+    status: _status(json['status']),
+    statusLabel: json['statusLabel'] as String?,
+    promotionType: json['promotionType'] == null
+        ? null
+        : PromotionType.fromCode(
+            json['promotionType']?.toString().toUpperCase(),
+          ),
+    promotionTypeLabel: json['promotionTypeLabel'] as String?,
+    imageUrls: _strings(
+      json['imageUrls'] ??
+          [
+            if (json['imageUrl'] is String)
+              json['imageUrl'] as String
+            else if (json['thumbnailUrl'] is String)
+              json['thumbnailUrl'] as String,
+          ],
+    ).map((url) => _resolveMedia(url, mediaOrigin)).nonNulls.toList(),
+    thumbnailUrl: _resolveMedia(json['thumbnailUrl'] as String?, mediaOrigin),
+    averageRating: _doubleOrNull(json['averageRating']),
+    reviewCount: _int(json['reviewCount']),
+    viewCount: _int(json['viewCount']),
+    shareCount: _int(json['shareCount']),
+    distanceKm: _doubleOrNull(json['distanceKm']),
+    sellerId: json['sellerId'] as String?,
+    sellerName:
+        json['sellerName'] as String? ?? json['sellerFullName'] as String?,
+    sellerHandle: json['sellerHandle'] as String?,
+    sellerAvatarUrl: _resolveMedia(
+      json['sellerAvatarUrl'] as String? ?? json['sellerAvatar'] as String?,
+      mediaOrigin,
+    ),
+    sellerPhone: json['sellerPhone'] is Map
+        ? StorePhoneNumber.fromJson(
+            Map<String, dynamic>.from(json['sellerPhone'] as Map),
+          )
+        : null,
+    businessId: json['businessId']?.toString(),
+    categoryId: json['categoryId']?.toString(),
+    subcategoryId: json['subcategoryId']?.toString(),
+    subcategoryName: json['subcategoryName'] as String?,
+    subcategoryLabel: json['subcategoryLabel'] as String?,
+    cityId: json['cityId']?.toString(),
+    shareUrl: json['shareUrl'] as String? ?? json['shareLink'] as String?,
+    listingNumber: json['listingNumber']?.toString(),
+    isFavorite: json['isFavorite'] == true,
+    isVip: json['isVip'] == true || json['isPremium'] == true,
+    latitude: _doubleOrNull(json['latitude']),
+    longitude: _doubleOrNull(json['longitude']),
+    brand: json['brand'] as String? ?? '',
+    model: json['model'] as String? ?? json['modelName'] as String? ?? '',
+    color: json['color'] as String? ?? '',
+    storage: json['storage'] as String? ?? '',
+    simCard: json['simCard'] as String? ?? '',
+    deliveryLabel: json['delivery'] as String? ?? '',
+    deliveryType: json['deliveryType'] == null
+        ? null
+        : DeliveryType.fromCode(json['deliveryType']?.toString().toUpperCase()),
+    deliveryTypeLabel: json['deliveryTypeLabel'] as String?,
+    sellerType: json['sellerType'] == null
+        ? null
+        : SellerType.fromCode(json['sellerType']?.toString().toUpperCase()),
+    sellerTypeLabel: json['sellerTypeLabel'] as String?,
+    createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
+    updatedAt: DateTime.tryParse('${json['updatedAt'] ?? ''}'),
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -215,6 +230,7 @@ class Product {
     if (promotionType != null) 'promotionType': promotionType!.code,
     if (promotionTypeLabel != null) 'promotionTypeLabel': promotionTypeLabel,
     'imageUrls': imageUrls,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
     if (averageRating != null) 'averageRating': averageRating,
     'reviewCount': reviewCount,
     'viewCount': viewCount,
@@ -224,7 +240,7 @@ class Product {
     if (sellerName != null) 'sellerName': sellerName,
     if (sellerHandle != null) 'sellerHandle': sellerHandle,
     if (sellerAvatarUrl != null) 'sellerAvatarUrl': sellerAvatarUrl,
-    if (sellerPhone != null) 'sellerPhone': sellerPhone,
+    if (sellerPhone != null) 'sellerPhone': sellerPhone!.toJson(),
     if (businessId != null) 'businessId': businessId,
     if (categoryId != null) 'categoryId': categoryId,
     if (subcategoryId != null) 'subcategoryId': subcategoryId,

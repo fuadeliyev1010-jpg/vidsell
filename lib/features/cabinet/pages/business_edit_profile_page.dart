@@ -1,12 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/widgets/turkey_city_picker.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/network/api_exception.dart';
+import 'package:vidsell/core/network/image_upload_repository.dart';
+import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
+import 'package:vidsell/core/utils/phone_validator.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/features/cabinet/pages/media_picker_bottom_sheet.dart';
@@ -16,7 +23,8 @@ import 'package:vidsell/features/cabinet/widgets/circle_crop_overlay_painter.dar
 import 'package:vidsell/features/discover/models/store_draft.dart';
 import 'package:vidsell/features/discover/models/category_item.dart';
 import 'package:vidsell/features/discover/models/city.dart';
-import 'package:vidsell/features/discover/pages/city_picker_page.dart';
+import 'package:vidsell/features/discover/pages/store_location_picker_page.dart';
+import 'package:vidsell/features/discover/services/store_location_geocoder.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/models/store/my_store.dart';
@@ -36,13 +44,14 @@ class BusinessEditProfilePage extends StatefulWidget {
 
 class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
   late final TextEditingController _nameController;
+  late final TextEditingController _storeTitleController;
+  late final TextEditingController _legalTitleController;
   late final TextEditingController _sloganController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _addressController;
-  late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
-  final _passwordController = TextEditingController();
   late final TextEditingController _shortNumberController;
+  final List<_EditPhoneEntry> _phoneEntries = [];
   late String _city;
   late List<String> _categories;
   late Set<String> _selectedDays;
@@ -55,32 +64,21 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
   File? _newLogo;
   File? _newBanner;
   bool _isSaving = false;
-  bool _obscurePassword = true;
+  bool _isUploadingImage = false;
+  int _uploadPercent = 0;
   late StoreDraft _draft;
 
   @override
   void initState() {
     super.initState();
     final store = widget.store;
-    _draft =
-        widget.draft ??
-        StoreDraft(
-          phoneNumber: store.phone,
-          storeName: store.name,
-          description: store.description,
-          categoryNames: [store.category],
-          mainPhone: store.phone,
-          openingTime: store.workingHours.split('-').firstOrNull ?? '00:00',
-          closingTime: store.workingHours.split('-').lastOrNull ?? '00:00',
-          logoPath: store.logoUrl,
-        );
+    _draft = StoreDraft.fromStore(store: store, previous: widget.draft);
     _nameController = TextEditingController(text: _draft.storeName);
+    _storeTitleController = TextEditingController(text: _draft.storeTitle);
+    _legalTitleController = TextEditingController(text: _draft.legalTitle);
     _sloganController = TextEditingController(text: _draft.slogan);
     _descriptionController = TextEditingController(text: _draft.description);
     _addressController = TextEditingController(text: _draft.address);
-    _phoneController = TextEditingController(
-      text: _draft.mainPhone.isEmpty ? _draft.phoneNumber : _draft.mainPhone,
-    );
     _emailController = TextEditingController(text: _draft.email);
     _shortNumberController = TextEditingController(text: _draft.shortNumber);
     _city = _draft.city;
@@ -95,18 +93,28 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
     _logoPath = _draft.logoPath;
     _bannerPath = _draft.bannerPath;
     _isGeneralSchedule = true;
+    _phoneEntries.addAll(
+      [
+        if (_draft.mainPhone.isNotEmpty) _draft.mainPhone,
+        ..._draft.additionalPhones,
+      ].map(_phoneEntryFromNumber),
+    );
+    if (_phoneEntries.isEmpty) _phoneEntries.add(_EditPhoneEntry());
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _storeTitleController.dispose();
+    _legalTitleController.dispose();
     _sloganController.dispose();
     _descriptionController.dispose();
     _addressController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
-    _passwordController.dispose();
     _shortNumberController.dispose();
+    for (final entry in _phoneEntries) {
+      entry.controller.dispose();
+    }
     super.dispose();
   }
 
@@ -125,10 +133,8 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (context.read<AppConfig>().useMockBackend) ...[
-                      _buildMediaSection(),
-                      12.height,
-                    ],
+                    _buildMediaSection(),
+                    12.height,
                     _buildStoreDetails(),
                     14.height,
                     _buildScheduleSection(),
@@ -155,6 +161,17 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_isUploadingImage) ...[
+            LinearProgressIndicator(
+              value: _uploadPercent == 0 ? null : _uploadPercent / 100,
+            ),
+            4.height,
+            Text(
+              context.l10n.imageUploadProgress(_uploadPercent),
+              style: AppTextStyle.mutedText.copyWith(fontSize: 11.sp),
+            ),
+            14.height,
+          ],
           _sectionLabel(context.l10n.storeLogoTitle),
           14.height,
           _buildImagePicker(
@@ -229,8 +246,22 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
         ),
       );
     }
-    return Image.file(
-      File(path),
+    final file = File(path);
+    if (file.existsSync()) {
+      return Image.file(
+        file,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => Icon(
+          Icons.camera_alt_rounded,
+          color: AppColor.tertiaryTextColor,
+          size: 19.sp,
+        ),
+      );
+    }
+    final resolved = resolveMediaUrl(path);
+    if (resolved == null) return null;
+    return Image.network(
+      resolved,
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) => Icon(
         Icons.camera_alt_rounded,
@@ -241,63 +272,203 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
   }
 
   Widget _buildStoreDetails() {
-    final isMock = context.read<AppConfig>().useMockBackend;
     return Column(
       children: [
-        _buildField(context.l10n.storeNameLabel, _nameController),
-        if (isMock) ...[
-          8.height,
-          _buildField(context.l10n.slogan, _sloganController),
-        ],
+        _buildField(
+          context.l10n.storeNameLabel,
+          _nameController,
+          maxLength: 100,
+          isRequired: true,
+        ),
+        8.height,
+        _buildField(
+          context.l10n.storeTitleLabel,
+          _storeTitleController,
+          maxLength: 120,
+        ),
+        4.height,
+        _hint(context.l10n.storeFieldsSavedLocallyNote),
+        8.height,
+        _buildField(
+          context.l10n.legalTitle,
+          _legalTitleController,
+          maxLength: 200,
+        ),
+        8.height,
+        _buildField(
+          context.l10n.slogan,
+          _sloganController,
+          maxLength: 120,
+          isRequired: true,
+        ),
         8.height,
         _buildCategoryField(),
         8.height,
         _buildDescriptionField(),
-        if (isMock) ...[
-          8.height,
-          _buildSelectionField(
-            label: context.l10n.searchCity,
-            value: _city,
-            onTap: _selectCity,
-          ),
-          8.height,
-          _buildField(context.l10n.businessEditAddress, _addressController),
-        ],
+        8.height,
+        _buildSelectionField(
+          label: context.l10n.searchCity,
+          value: _city,
+          onTap: _selectCity,
+        ),
         8.height,
         _buildField(
-          context.l10n.businessContactNumber,
-          _phoneController,
-          keyboardType: TextInputType.phone,
-        ),
-        if (isMock) ...[
-          8.height,
-          _buildField(
-            context.l10n.email,
-            _emailController,
-            keyboardType: TextInputType.emailAddress,
-          ),
-          8.height,
-          _buildField(
-            context.l10n.password,
-            _passwordController,
-            hint: context.l10n.passwordUnchangedHint,
-            obscureText: _obscurePassword,
-            trailing: IconButton(
-              onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: AppColor.tertiaryTextColor,
-                size: 16.sp,
-              ),
+          context.l10n.businessEditAddress,
+          _addressController,
+          readOnly: true,
+          trailing: IconButton(
+            tooltip: context.l10n.mapChooseAddress,
+            onPressed: _selectAddressFromMap,
+            icon: const Icon(
+              Icons.map_outlined,
+              color: AppColor.tertiaryTextColor,
             ),
           ),
-        ],
+        ),
+        8.height,
+        _buildPhoneFields(),
+        8.height,
+        _buildField(
+          context.l10n.email,
+          _emailController,
+          keyboardType: TextInputType.emailAddress,
+          isRequired: true,
+        ),
+        8.height,
+        _buildField(
+          context.l10n.shortNumber,
+          _shortNumberController,
+          keyboardType: TextInputType.phone,
+        ),
       ],
     );
   }
+
+  Widget _buildPhoneFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final entry in _phoneEntries)
+        Padding(
+          key: ObjectKey(entry),
+          padding: EdgeInsets.only(bottom: 8.h),
+          child: Row(
+            children: [
+              Container(
+                height: 63.h,
+                padding: EdgeInsets.symmetric(horizontal: 6.w),
+                decoration: BoxDecoration(
+                  color: AppColor.bgElevated,
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<PhoneCountry>(
+                    value: entry.country,
+                    dropdownColor: AppColor.bgSurfaceColor,
+                    items: PhoneCountry.values
+                        .map(
+                          (country) => DropdownMenuItem(
+                            value: country,
+                            child: Text(
+                              '${country.flag} ${country.dialCode}',
+                              style: AppTextStyle.primaryText.copyWith(
+                                color: Colors.white,
+                                fontSize: 12.sp,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: (country) {
+                      if (country != null) {
+                        setState(() => entry.country = country);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              6.width,
+              Expanded(
+                child: TextField(
+                  controller: entry.controller,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(15),
+                  ],
+                  style: AppTextStyle.primaryText.copyWith(
+                    color: Colors.white,
+                    fontSize: 14.sp,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: '${context.l10n.businessContactNumber} *',
+                    labelStyle: AppTextStyle.mutedText.copyWith(
+                      fontSize: 12.sp,
+                    ),
+                    hintText: entry.country.hint,
+                    filled: true,
+                    fillColor: AppColor.bgElevated,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 7.h,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: context.l10n.delete,
+                onPressed: () => _removePhone(entry),
+                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              ),
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          onPressed: _addPhone,
+          icon: const Icon(Icons.add),
+          label: Text(context.l10n.addContact),
+        ),
+      ),
+    ],
+  );
+
+  void _addPhone() => setState(() => _phoneEntries.add(_EditPhoneEntry()));
+
+  void _removePhone(_EditPhoneEntry entry) {
+    setState(() => _phoneEntries.remove(entry));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      entry.controller.dispose();
+    });
+  }
+
+  _EditPhoneEntry _phoneEntryFromNumber(String number) {
+    final country = PhoneValidator.detect(number);
+    if (country == null) return _EditPhoneEntry();
+    return _EditPhoneEntry(
+      country: country,
+      number: PhoneValidator.national(country, number) ?? '',
+    );
+  }
+
+  bool _isValidEmail(String value) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
+
+  String? _normalizedPhone(_EditPhoneEntry entry) =>
+      PhoneValidator.normalize(entry.country, entry.controller.text);
 
   Widget _buildField(
     String label,
@@ -306,6 +477,9 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
     TextInputType? keyboardType,
     bool obscureText = false,
     Widget? trailing,
+    int? maxLength,
+    bool readOnly = false,
+    bool isRequired = false,
   }) {
     return Container(
       height: 63.h,
@@ -321,6 +495,8 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
               controller: controller,
               keyboardType: keyboardType,
               obscureText: obscureText,
+              maxLength: maxLength,
+              readOnly: readOnly,
               style: AppTextStyle.primaryText.copyWith(
                 color: Colors.white,
                 fontSize: 14.sp,
@@ -329,7 +505,7 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 fillColor: Colors.transparent,
-                labelText: label,
+                labelText: isRequired ? '$label *' : label,
                 hintText: hint,
                 labelStyle: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
                 hintStyle: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
@@ -347,7 +523,7 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
 
   Widget _buildCategoryField() {
     return _buildSelectionField(
-      label: context.l10n.categories,
+      label: '${context.l10n.categories} *',
       value: _categories.isEmpty ? '' : _categories.join(', '),
       onTap: _selectCategories,
     );
@@ -416,13 +592,23 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
           controller: _descriptionController,
           minLines: 2,
           maxLines: 2,
-          maxLength: 80,
+          maxLength: 2000,
+          buildCounter:
+              (
+                context, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) => Text(
+                '$currentLength/80',
+                style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+              ),
           style: AppTextStyle.primaryText.copyWith(
             color: Colors.white,
             fontSize: 14.sp,
           ),
           decoration: InputDecoration(
-            labelText: context.l10n.listingDescription,
+            labelText: '${context.l10n.listingDescription} *',
             labelStyle: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
@@ -449,7 +635,7 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
       onDayToggled: _toggleScheduleDay,
       onOpeningChanged: (time) => setState(() => _openingTime = time),
       onClosingChanged: (time) => setState(() => _closingTime = time),
-      showLegacyControls: context.read<AppConfig>().useMockBackend,
+      showLegacyControls: true,
       title: context.l10n.workHours,
       summaryTitle: context.l10n.scheduleSummary,
     );
@@ -473,7 +659,10 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
         child: AppButton(
           text: _isSaving ? context.l10n.submitting : context.l10n.save,
           height: 52.h,
-          onPressed: _save,
+          isLoading: _isSaving,
+          onPressed: () {
+            if (!_isSaving) _save();
+          },
         ),
       ),
     );
@@ -511,8 +700,45 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
   }
 
   Future<void> _selectCity() async {
-    final city = await context.goTo<City>(const CityPickerPage());
-    if (city != null && mounted) setState(() => _city = city.name);
+    final city = await showTurkeyCityPicker(context, selectedCity: _city);
+    if (city != null && mounted && city.name != _city) {
+      setState(() {
+        _city = city.name;
+        _addressController.clear();
+        _draft = _draft.copyWith(
+          city: city.name,
+          address: '',
+          clearLocation: true,
+        );
+      });
+    }
+  }
+
+  Future<void> _selectAddressFromMap() async {
+    final city = TurkishCityCatalog.find(_city);
+    if (city == null) {
+      _showMessage(context.l10n.mapSelectCityFirst);
+      return;
+    }
+    final location = await context.goTo<StoreLocationAddress>(
+      StoreLocationPickerPage(
+        city: city,
+        initialPoint: _draft.latitude != null && _draft.longitude != null
+            ? LatLng(_draft.latitude!, _draft.longitude!)
+            : null,
+      ),
+      fullscreenDialog: true,
+    );
+    if (location != null && mounted) {
+      setState(() {
+        _addressController.text = location.address;
+        _draft = _draft.copyWith(
+          address: location.address,
+          latitude: location.latitude,
+          longitude: location.longitude,
+        );
+      });
+    }
   }
 
   Future<void> _selectCategories() async {
@@ -548,9 +774,6 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
                           activeColor: AppColor.activeColor,
                           onChanged: (selected) => setSheetState(() {
                             if (selected == true) {
-                              if (!context.read<AppConfig>().useMockBackend) {
-                                values.clear();
-                              }
                               values.add(item.label);
                             } else {
                               values.remove(item.label);
@@ -577,59 +800,120 @@ class _BusinessEditProfilePageState extends State<BusinessEditProfilePage> {
 
   Future<void> _save() async {
     if (_isSaving) return;
+    final l10n = context.l10n;
     final isMock = context.read<AppConfig>().useMockBackend;
+    final businessRepository = context.read<BusinessRepository>();
     if (_nameController.text.trim().isEmpty ||
+        _sloganController.text.trim().isEmpty ||
         _descriptionController.text.trim().isEmpty ||
-        _phoneController.text.trim().isEmpty ||
-        (isMock && _emailController.text.trim().isEmpty) ||
         _categories.isEmpty) {
       _showMessage(context.l10n.fillRequiredFields);
       return;
     }
-    if (isMock &&
-        _passwordController.text.isNotEmpty &&
-        _passwordController.text.length < 8) {
-      _showMessage(context.l10n.passwordMinLength(8));
+    if (!_isValidEmail(_emailController.text)) {
+      _showMessage(context.l10n.invalidEmailAddress);
+      return;
+    }
+    final phoneValues = _phoneEntries
+        .map(_normalizedPhone)
+        .whereType<String>()
+        .toList(growable: false);
+    final hasInvalidPhone = _phoneEntries.any(
+      (entry) =>
+          entry.controller.text.trim().isNotEmpty &&
+          _normalizedPhone(entry) == null,
+    );
+    if (hasInvalidPhone || phoneValues.isEmpty) {
+      _showMessage(context.l10n.invalidContactPhone);
       return;
     }
 
     setState(() => _isSaving = true);
     try {
-      final updated = await context.read<BusinessRepository>().updateMyStore(
-        _draft.copyWith(
-          storeName: _nameController.text.trim(),
-          slogan: _sloganController.text.trim(),
-          description: _descriptionController.text.trim(),
-          categoryNames: List.unmodifiable(_categories),
-          logoPath: _logoPath,
-          bannerPath: _bannerPath,
-          city: _city,
-          address: _addressController.text.trim(),
-          alwaysOpen: _alwaysOpen,
-          openDays: List.unmodifiable(_selectedDays),
-          openingTime: formatBusinessScheduleTime(_openingTime),
-          closingTime: formatBusinessScheduleTime(_closingTime),
-          email: _emailController.text.trim(),
-          mainPhone: _phoneController.text.trim(),
-          additionalPhones: _draft.additionalPhones,
-          shortNumber: _shortNumberController.text.trim(),
-        ),
-      );
-      _draft = _draft.copyWith(
+      if (!isMock && _newLogo != null) {
+        final url = await _uploadSelectedImage(_newLogo!);
+        if (url == null) return;
+        _logoPath = url;
+        _newLogo = null;
+      }
+      if (!isMock && _newBanner != null) {
+        final url = await _uploadSelectedImage(_newBanner!);
+        if (url == null) return;
+        _bannerPath = url;
+        _newBanner = null;
+      }
+      final requestDraft = _draft.copyWith(
         storeName: _nameController.text.trim(),
+        storeTitle: _storeTitleController.text.trim(),
+        legalTitle: _legalTitleController.text.trim(),
+        slogan: _sloganController.text.trim(),
         description: _descriptionController.text.trim(),
         categoryNames: List.unmodifiable(_categories),
-        mainPhone: _phoneController.text.trim(),
+        logoPath: _logoPath,
+        bannerPath: _bannerPath,
+        city: _city,
+        address: _addressController.text.trim(),
+        alwaysOpen: _alwaysOpen,
+        openDays: List.unmodifiable(_selectedDays),
         openingTime: formatBusinessScheduleTime(_openingTime),
         closingTime: formatBusinessScheduleTime(_closingTime),
+        email: _emailController.text.trim(),
+        mainPhone: phoneValues.first,
+        additionalPhones: phoneValues.skip(1).toList(growable: false),
+        shortNumber: _shortNumberController.text.trim(),
       );
+      final updated = await businessRepository.updateMyStore(requestDraft);
+      _draft = isMock
+          ? requestDraft
+          : StoreDraft(
+              phoneNumber: requestDraft.phoneNumber,
+              storeTitle: _storeTitleController.text.trim(),
+            );
       if (mounted) context.goBack(updated);
+    } on ApiException catch (error) {
+      if (mounted) {
+        _showMessage(
+          error.statusCode == 409
+              ? l10n.storeApplicationAlreadyExists
+              : error.statusCode == 400
+              ? l10n.storeApplicationValidationFailed
+              : l10n.localizedApiError(error),
+        );
+      }
     } on Exception catch (error) {
-      if (mounted) _showMessage(context.l10n.profileUpdateFailed('$error'));
+      if (mounted) _showMessage(l10n.profileUpdateFailed('$error'));
     } on StateError catch (error) {
-      if (mounted) _showMessage(context.l10n.profileUpdateFailed('$error'));
+      if (mounted) _showMessage(l10n.profileUpdateFailed('$error'));
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<String?> _uploadSelectedImage(File file) async {
+    setState(() {
+      _isUploadingImage = true;
+      _uploadPercent = 0;
+    });
+    try {
+      return await context.read<ImageUploadRepository>().uploadImage(
+        file,
+        onProgress: (sent, total) {
+          if (!mounted || total <= 0) return;
+          setState(
+            () => _uploadPercent = (sent * 100 / total)
+                .round()
+                .clamp(0, 100)
+                .toInt(),
+          );
+        },
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Store image upload failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) _showMessage(context.l10n.imageUploadFailed);
+      return null;
+    } finally {
+      if (mounted) setState(() => _isUploadingImage = false);
     }
   }
 
@@ -676,4 +960,12 @@ class _DashedBorderPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+class _EditPhoneEntry {
+  _EditPhoneEntry({this.country = PhoneCountry.azerbaijan, String number = ''})
+    : controller = TextEditingController(text: number);
+
+  PhoneCountry country;
+  final TextEditingController controller;
 }

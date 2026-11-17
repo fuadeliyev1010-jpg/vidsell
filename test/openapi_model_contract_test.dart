@@ -28,14 +28,17 @@ void main() {
   });
 
   test('Product parses an example generated from ProductResponse', () {
-    final json = _example('ProductResponse')..['phoneNumber'] = '+15555550123';
+    final json = _example('ProductResponse');
     final product = Product.fromJson(json);
 
     expect(product.id, _exampleId);
     expect(product.title, 'example');
     expect(product.imageUrls, ['https://example.test/image.jpg']);
     expect(product.sellerName, 'example');
-    expect(product.sellerPhone, isNull);
+    expect(product.status?.code, 'ACTIVE');
+    expect(product.thumbnailUrl, 'example');
+    expect(product.sellerPhone?.countryCode, 'example');
+    expect(product.sellerPhone?.phoneNumber, 'example');
   });
 
   test('FeedItem parses FeedItemResponse and its product items', () {
@@ -45,6 +48,8 @@ void main() {
     expect(item.ownerName, 'example');
     expect(item.product?.id, _exampleId);
     expect(item.product?.imageUrls, ['example']);
+    expect(item.product?.status?.code, 'ACTIVE');
+    expect(item.product?.thumbnailUrl, 'example');
   });
 
   test('Store and MyStore parse StoreResponse', () {
@@ -55,8 +60,10 @@ void main() {
     expect(store.id, _exampleId);
     expect(store.name, 'example');
     expect(store.isOpen, isTrue);
+    expect(store.legalTitle, 'example');
     expect(myStore.id, _exampleId);
     expect(myStore.isOpen, isTrue);
+    expect(myStore.legalTitle, 'example');
   });
 
   test('StoreStatistics parses StoreStatisticsResponse', () {
@@ -82,12 +89,27 @@ void main() {
     final conversationModel = ConversationModel.fromJson(json);
 
     expect(conversation.otherUser.fullName, 'example');
+    expect(conversation.otherUser.phoneDetails?.phoneNumber, 'example');
     expect(conversation.product?.id, _exampleId);
     expect(conversation.lastMessage, 'example');
     expect(conversationModel.participantName, 'example');
     expect(conversationModel.listingId, _exampleId);
     expect(conversationModel.lastMessage, 'example');
     expect(conversationModel.muted, isTrue);
+  });
+
+  test('Conversation user supports displayName from older responses', () {
+    final conversation = Conversation.fromJson({
+      'id': _exampleId,
+      'otherUser': {
+        'id': _exampleId,
+        'displayName': 'Older field',
+        'phone': {'countryCode': '+994', 'phoneNumber': '501234567'},
+      },
+    });
+
+    expect(conversation.otherUser.fullName, 'Older field');
+    expect(conversation.otherUser.fullPhone, '+994501234567');
   });
 
   test('Wallet models parse their response schemas', () {

@@ -17,6 +17,13 @@ class FavoritesCubit extends Cubit<Map<String, EngagementItem>> {
   bool isFavorite(String listingId) => state.containsKey(listingId);
   bool get isLoaded => _isLoaded;
 
+  Future<void> refresh() {
+    _isLoaded = false;
+    _loadVersion++;
+    _loadFuture = null;
+    return load();
+  }
+
   Future<void> load() {
     if (_isLoaded) return Future<void>.value();
     final pendingLoad = _loadFuture;

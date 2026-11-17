@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:vidsell/core/utils/video_url_resolver.dart';
 import 'package:vidsell/models/video/feed_item.dart';
+import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
 class HomeFeedMedia extends StatefulWidget {
@@ -180,10 +181,14 @@ class _HomeFeedMediaState extends State<HomeFeedMedia> {
 
   ImageProvider? _posterProvider() {
     final path =
-        (widget.listing.thumbnailUrl ??
-                (widget.listing.product?.imageUrls.isNotEmpty == true
-                    ? widget.listing.product!.imageUrls.first
-                    : ''))
+        (resolveMediaUrl(
+                  widget.listing.thumbnailUrl ??
+                      widget.listing.product?.thumbnailUrl ??
+                      (widget.listing.product?.imageUrls.isNotEmpty == true
+                          ? widget.listing.product!.imageUrls.first
+                          : ''),
+                ) ??
+                '')
             .trim();
     if (path.isEmpty) return null;
     if (path.startsWith('assets/')) return AssetImage(path);

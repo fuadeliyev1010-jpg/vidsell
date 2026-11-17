@@ -3,10 +3,11 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/discover/utils/product_localization.dart';
 import 'package:vidsell/features/home/widgets/product_details_sheet.dart';
-import 'package:vidsell/features/messages/utils/open_seller_chat.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 import 'package:vidsell/models/product/product.dart';
@@ -15,13 +16,13 @@ class MapListingCard extends StatelessWidget {
   const MapListingCard({
     super.key,
     required this.listing,
-    required this.onCall,
+    this.onCall,
     required this.onDirections,
     this.onTap,
   });
 
   final Product listing;
-  final VoidCallback onCall;
+  final VoidCallback? onCall;
   final VoidCallback onDirections;
   final VoidCallback? onTap;
 
@@ -38,9 +39,11 @@ class MapListingCard extends StatelessWidget {
         listing: listing,
         onMessage: (message) {
           Navigator.of(context).pop();
-          openSellerChat(
+          openChat(
             context,
-            listing,
+            otherUserId: listing.sellerId ?? '',
+            productId: listing.id,
+            product: listing,
             initialMessage: message.isEmpty ? null : message,
           );
         },
@@ -69,7 +72,9 @@ class MapListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
-    final imagePath = listing.imageUrls.isEmpty ? '' : listing.imageUrls.first;
+    final imagePath =
+        listing.thumbnailUrl ??
+        (listing.imageUrls.isEmpty ? '' : listing.imageUrls.first);
     return Container(
       padding: EdgeInsets.all(12.w),
       decoration: BoxDecoration(
@@ -124,7 +129,8 @@ class MapListingCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (listing.isVip) ...[
+                          if (listing.isVip &&
+                              FeatureFlags.promotionsEnabledFor(context)) ...[
                             6.width,
                             Icon(
                               Icons.workspace_premium_rounded,
@@ -238,7 +244,8 @@ class MapListingCard extends StatelessWidget {
           7.height,
           Row(
             children: [
-              if (listing.sellerPhone?.isNotEmpty == true) ...[
+              if (listing.sellerPhoneDisplay?.isNotEmpty == true &&
+                  onCall != null) ...[
                 Expanded(
                   child: _buildActionButton(
                     iconPath: 'assets/icons/phone_icon.svg',
@@ -246,7 +253,7 @@ class MapListingCard extends StatelessWidget {
                     bgColor: AppColor.activeColor,
                     label: context.l10n.call,
                     filled: true,
-                    onTap: onCall,
+                    onTap: onCall!,
                   ),
                 ),
                 8.width,

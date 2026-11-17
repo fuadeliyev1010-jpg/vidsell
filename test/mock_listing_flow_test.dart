@@ -51,10 +51,10 @@ void main() {
 
       final owned = await ownerListings.fetchMyListings();
       expect(owned.single.id, created.id);
-      expect(created.status, ProductStatus.active);
-      expect(owned.single.status, ProductStatus.active);
+      expect(created.status, ProductStatus.underReview);
+      expect(owned.single.status, ProductStatus.underReview);
 
-      await ownerListings.updateListingStatus(created.id, ProductStatus.active);
+      await ownerListings.activateListing(created.id);
       final discovered = await homeRepository.fetchListings(size: 50);
       final visibleListing = discovered.listings.singleWhere(
         (listing) => listing.id == created.id,

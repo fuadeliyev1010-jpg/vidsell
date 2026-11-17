@@ -1,4 +1,5 @@
 import '../../core/network/media_url.dart';
+import 'store_phone_number.dart';
 
 class PublicStoreProfile {
   const PublicStoreProfile({
@@ -6,10 +7,20 @@ class PublicStoreProfile {
     this.fullName,
     this.avatarUrl,
     this.storeName,
+    this.storeStatus,
     this.category,
+    this.categories = const [],
     this.description,
     this.logoUrl,
     this.bannerUrl,
+    this.address,
+    this.legalTitle,
+    this.city,
+    this.contactEmail,
+    this.phoneNumbers = const [],
+    this.shortNumber,
+    this.contactNumber,
+    this.email,
     this.open24Hours,
     this.workingHours = const [],
     this.isOpen,
@@ -24,10 +35,20 @@ class PublicStoreProfile {
   final String? fullName;
   final String? avatarUrl;
   final String? storeName;
+  final String? storeStatus;
   final String? category;
+  final List<String> categories;
   final String? description;
   final String? logoUrl;
   final String? bannerUrl;
+  final String? address;
+  final String? legalTitle;
+  final String? city;
+  final String? contactEmail;
+  final List<StorePhoneNumber> phoneNumbers;
+  final String? shortNumber;
+  final String? contactNumber;
+  final String? email;
   final bool? open24Hours;
   final List<Map<String, dynamic>> workingHours;
   final bool? isOpen;
@@ -52,15 +73,37 @@ class PublicStoreProfile {
         ? Map<String, dynamic>.from(profile['stats'] as Map)
         : const <String, dynamic>{};
     final hours = store['workingHours'];
+    final phoneNumbers = store['phoneNumbers'] is List
+        ? (store['phoneNumbers'] as List)
+              .whereType<Map>()
+              .map(
+                (item) =>
+                    StorePhoneNumber.fromJson(Map<String, dynamic>.from(item)),
+              )
+              .toList(growable: false)
+        : const <StorePhoneNumber>[];
+    final categories = store['categories'] is List
+        ? (store['categories'] as List).whereType<String>().toList()
+        : const <String>[];
     return PublicStoreProfile(
       sellerId: '${profile['id'] ?? ''}',
       fullName: _nonEmpty(profile['fullName']),
       avatarUrl: _resolve(profile['avatarUrl'] as String?, mediaOrigin),
       storeName: _nonEmpty(store['name']),
+      storeStatus: _nonEmpty(store['status'])?.toUpperCase(),
       category: _nonEmpty(store['category']),
+      categories: categories,
       description: _nonEmpty(store['description']),
       logoUrl: _resolve(store['logoUrl'] as String?, mediaOrigin),
       bannerUrl: _resolve(store['bannerUrl'] as String?, mediaOrigin),
+      address: _nonEmpty(store['address']),
+      legalTitle: _nonEmpty(store['legalTitle']),
+      city: _nonEmpty(store['city']),
+      contactEmail: _nonEmpty(store['contactEmail']),
+      phoneNumbers: phoneNumbers,
+      shortNumber: _nonEmpty(store['shortNumber']),
+      contactNumber: _nonEmpty(store['contactNumber'] ?? store['phone']),
+      email: _nonEmpty(store['contactEmail']),
       open24Hours: store['open24Hours'] as bool?,
       workingHours: hours is List
           ? hours

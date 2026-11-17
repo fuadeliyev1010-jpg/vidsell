@@ -11,6 +11,9 @@ class ConversationModel extends Conversation {
     required super.lastMessage,
     required super.updatedAt,
     required super.unreadCount,
+    this.lastMessageId,
+    String? participantPhoneCountryCode,
+    String? participantPhoneNumber,
     String? participantAvatar,
     String? listingId,
     String? listingTitle,
@@ -21,6 +24,8 @@ class ConversationModel extends Conversation {
          otherUser: User(
            id: participantId,
            fullName: participantName,
+           countryCode: participantPhoneCountryCode,
+           phoneNumber: participantPhoneNumber,
            avatarUrl: participantAvatar,
          ),
          product: listingId == null
@@ -34,6 +39,8 @@ class ConversationModel extends Conversation {
                  imageUrl: listingImage,
                ),
        );
+
+  final String? lastMessageId;
 
   factory ConversationModel.fromJson(
     Map<String, dynamic> json, {
@@ -59,10 +66,19 @@ class ConversationModel extends Conversation {
       ),
       participantName: _string(
         participant['fullName'] ??
-            participant['name'] ??
             participant['displayName'] ??
+            participant['name'] ??
             json['participantName'] ??
             json['sellerName'],
+      ),
+      participantPhoneCountryCode: _string(
+        _map(participant['phone'])?['countryCode'] ??
+            participant['countryCode'],
+      ),
+      participantPhoneNumber: _string(
+        _map(participant['phone'])?['phoneNumber'] ??
+            participant['phoneNumber'] ??
+            (participant['phone'] is String ? participant['phone'] : null),
       ),
       participantAvatar: mediaOrigin == null
           ? participant['avatarUrl'] as String?
@@ -87,6 +103,7 @@ class ConversationModel extends Conversation {
             lastMessage?['body'] ??
             json['lastMessageText'],
       ),
+      lastMessageId: _nullable(lastMessage?['id'] ?? lastMessage?['messageId']),
       updatedAt: _date(
         json['updatedAt'] ?? json['lastMessageAt'] ?? lastMessage?['createdAt'],
       ),
@@ -102,14 +119,43 @@ class ConversationModel extends Conversation {
     'participantId': participantId,
     'participantName': participantName,
     'participantAvatar': participantAvatar,
+    if (otherUser.phoneDetails != null)
+      'phone': otherUser.phoneDetails!.toJson(),
     'listingId': listingId,
     'listingTitle': listingTitle,
     'listingImage': listingImage,
     'listingPrice': listingPrice,
     'lastMessage': lastMessage,
+    'lastMessageId': lastMessageId,
     'updatedAt': updatedAt?.toIso8601String(),
     'unreadCount': unreadCount,
   };
+
+  ConversationModel copyWith({
+    String? lastMessage,
+    String? lastMessageId,
+    bool clearLastMessageId = false,
+    DateTime? updatedAt,
+    int? unreadCount,
+  }) => ConversationModel(
+    id: id,
+    participantId: participantId,
+    participantName: participantName,
+    participantPhoneCountryCode: otherUser.countryCode,
+    participantPhoneNumber: otherUser.phoneNumber,
+    participantAvatar: participantAvatar,
+    listingId: listingId,
+    listingTitle: listingTitle,
+    listingImage: listingImage,
+    listingPrice: listingPrice,
+    lastMessage: lastMessage ?? this.lastMessage,
+    lastMessageId: clearLastMessageId
+        ? null
+        : lastMessageId ?? this.lastMessageId,
+    updatedAt: updatedAt ?? this.updatedAt,
+    unreadCount: unreadCount ?? this.unreadCount,
+    muted: muted,
+  );
 
   static Map<String, dynamic>? _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : null;
@@ -123,4 +169,15 @@ class ConversationModel extends Conversation {
       : null;
   static DateTime? _date(dynamic value) =>
       value is String ? DateTime.tryParse(value) : null;
+}
+
+List<ConversationModel> uniqueConversationThreads(
+  Iterable<ConversationModel> conversations,
+) {
+  final seen = <(String, String?)>{};
+  return conversations
+      .where((conversation) {
+        return seen.add((conversation.participantId, conversation.listingId));
+      })
+      .toList(growable: false);
 }

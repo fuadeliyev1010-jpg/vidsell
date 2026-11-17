@@ -6,15 +6,19 @@ import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/currency_formatter.dart';
-import 'package:vidsell/core/utils/call_seller.dart';
+import 'package:vidsell/features/messages/utils/seller_phone_resolver.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/core/widgets/special_text_field.dart';
 import 'package:vidsell/features/discover/widgets/product_card.dart';
 import 'package:vidsell/features/home/repositories/listing_detail_repository.dart';
+import 'package:vidsell/features/home/repositories/home_repository.dart';
+import 'package:vidsell/features/home/utils/seller_listings.dart';
 import 'package:vidsell/features/home/page/report_listing_page.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/enums/seller_type.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
@@ -58,12 +62,16 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
   Product? _listing;
+  List<Product> _sellerListings = const [];
+  bool _isLoadingSellerListings = false;
+  Object? _sellerListingsError;
 
   // Once true, stays true — the point is to free up room for the
   // keyboard, and flipping back and forth every time focus blips
   // (e.g. tapping a quick-reply chip refocuses the field) would make
   // the sheet jump around under the user's thumb.
   bool _isChatMode = false;
+  ResolvedSellerPhones _callResolution = const ResolvedSellerPhones(phones: []);
 
   String get _price {
     final listing = _listing;
@@ -97,6 +105,89 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
         }
       });
     _loadListingDetail();
+    _loadSellerListings();
+    _loadCallPhones();
+  }
+
+  Future<void> _loadCallPhones() async {
+    final listing = _listing;
+    if (listing == null || listing.sellerId?.isNotEmpty != true) return;
+    try {
+      final result = await resolveSellerPhones(
+        context,
+        directPhone: listing.sellerPhone,
+        productId: listing.id,
+        otherUserId: listing.sellerId,
+        sellerIsStore: listing.sellerType == SellerType.store,
+      );
+      if (mounted) setState(() => _callResolution = result);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _callResolution = const ResolvedSellerPhones(phones: []));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
+    }
+  }
+
+  Future<void> _loadSellerListings() async {
+    final listing = _listing;
+    final sellerId = listing?.sellerId;
+    if (listing == null ||
+        sellerId == null ||
+        sellerId.isEmpty ||
+        isOwnSeller(
+          context.read<AuthBloc>().state.session?.user.id,
+          sellerId,
+        )) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingSellerListings = true;
+      _sellerListingsError = null;
+    });
+    try {
+      final repository = context.read<HomeRepository>();
+      final products = <Product>[];
+      var pageNumber = 1;
+      var isLastPage = false;
+      do {
+        final page = await repository.fetchListings(
+          page: pageNumber,
+          size: 50,
+          sellerId: sellerId,
+          productsOnly: true,
+        );
+        products.addAll(
+          page.items.map((item) => item.product).whereType<Product>(),
+        );
+        isLastPage = page.last;
+        if (!isLastPage &&
+            (page.page != pageNumber - 1 || pageNumber >= page.totalPages)) {
+          throw StateError(
+            'Seller listing pagination returned an invalid page.',
+          );
+        }
+        pageNumber++;
+      } while (!isLastPage);
+
+      if (!mounted) return;
+      setState(() {
+        _sellerListings = activeSellerListings(
+          products,
+          sellerId: sellerId,
+          excludedProductId: listing.id,
+        );
+        _isLoadingSellerListings = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _sellerListingsError = error;
+        _isLoadingSellerListings = false;
+      });
+    }
   }
 
   Future<void> _loadListingDetail() async {
@@ -150,6 +241,10 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUserId = context.select<AuthBloc, String?>(
+      (bloc) => bloc.state.session?.user.id,
+    );
+    final isOwnListing = isOwnSeller(currentUserId, _listing?.sellerId);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final screenHeight = MediaQuery.of(context).size.height;
 
@@ -195,7 +290,7 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
                       28.height,
                       _buildCategoryRow(),
                       28.height,
-                      _buildActionButtons(),
+                      if (!isOwnListing) _buildActionButtons(),
                       28.height,
                       const Divider(
                         color: AppColor.bgSurfaceColor,
@@ -205,17 +300,20 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
                       _buildInfoList(),
                       32.height,
                       _buildDescription(),
-                      if (_listing?.sellerPhone?.isNotEmpty == true) ...[
+                      if (!isOwnListing) ...[
                         32.height,
                         _buildShowNumberButton(),
                       ],
                       32.height,
                       _buildStatsList(),
                       32.height,
-                      _buildReportButton(),
-                      40.height,
-                      _buildOtherListings(),
-                      40.height,
+                      if (!isOwnListing) ...[_buildReportButton(), 40.height],
+                      if (_isLoadingSellerListings ||
+                          _sellerListingsError != null ||
+                          _sellerListings.isNotEmpty) ...[
+                        _buildOtherListings(),
+                        40.height,
+                      ],
                     ],
                   ],
                 ),
@@ -223,28 +321,31 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
             ),
 
             // ── Fixed bottom bar ─────────────────────────────────────────────
-            Container(
-              decoration: BoxDecoration(
-                color: AppColor.bgSurfaceColor,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.w),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    24.height,
-                    _buildQuickReplies(),
-                    14.height,
-                    const Divider(color: AppColor.bgElavated, thickness: 1.0),
-                    14.height,
-                    _buildInputRow(),
-                    10.height,
-                  ],
+            if (!isOwnListing)
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColor.bgSurfaceColor,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(24.r),
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16.w),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      24.height,
+                      _buildQuickReplies(),
+                      14.height,
+                      const Divider(color: AppColor.bgElavated, thickness: 1.0),
+                      14.height,
+                      _buildInputRow(),
+                      10.height,
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -357,24 +458,29 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
             side: const BorderSide(color: AppColor.activeColor),
           ),
         ),
-        if (_listing?.sellerPhone?.isNotEmpty == true) ...[
-          10.width,
-          Expanded(
+        10.width,
+        Expanded(
+          child: Tooltip(
+            message: !_canCallSeller ? context.l10n.phoneNumberUnavailable : '',
             child: AppButton(
               height: 48.h,
               text: context.l10n.sellerCall,
-              onPressed: () {
-                if (widget.onCall != null) {
-                  widget.onCall!();
-                } else {
-                  callSeller(context, _listing?.sellerPhone);
-                }
-              },
-              color: AppColor.activeColor,
-              textColor: Colors.white,
+              onPressed: !_canCallSeller
+                  ? null
+                  : () {
+                      if (widget.onCall != null) {
+                        widget.onCall!();
+                      } else {
+                        _callSeller();
+                      }
+                    },
+              color: !_canCallSeller
+                  ? AppColor.bgSurfaceColor
+                  : AppColor.activeColor,
+              textColor: !_canCallSeller ? Colors.white38 : Colors.white,
             ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -452,20 +558,29 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
   Widget _infoRow(String label, String value, {bool isLink = false}) {
     return Row(
       children: [
-        Text(
-          label,
-          style: AppTextStyle.primaryText.copyWith(
-            color: Colors.white38,
-            fontSize: 13.sp,
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.primaryText.copyWith(
+              color: Colors.white38,
+              fontSize: 13.sp,
+            ),
           ),
         ),
-        const Spacer(),
-        Text(
-          value,
-          style: AppTextStyle.primaryText.copyWith(
-            color: isLink ? AppColor.activeColor : Colors.white,
-            fontSize: 13.sp,
-            fontWeight: isLink ? FontWeight.w600 : FontWeight.w400,
+        12.width,
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: AppTextStyle.primaryText.copyWith(
+              color: isLink ? AppColor.activeColor : Colors.white,
+              fontSize: 13.sp,
+              fontWeight: isLink ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
       ],
@@ -507,40 +622,64 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
   }
 
   Widget _buildShowNumberButton() {
+    final phone = _listing?.sellerPhone?.hasNumber == true
+        ? _listing!.sellerPhone
+        : null;
     return InkWell(
-      onTap: () {
-        if (widget.onCall != null) {
-          widget.onCall!();
-        } else {
-          callSeller(context, _listing?.sellerPhone);
-        }
-      },
+      onTap: !_canCallSeller
+          ? null
+          : () {
+              if (widget.onCall != null) {
+                widget.onCall!();
+              } else {
+                _callSeller();
+              }
+            },
       borderRadius: BorderRadius.circular(12.r),
-      child: Container(
-        height: 48.h,
-        padding: EdgeInsets.symmetric(horizontal: 16.w),
-        decoration: BoxDecoration(
-          color: AppColor.bgSurfaceColor,
-          borderRadius: BorderRadius.circular(12.r),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.call, color: AppColor.activeColor, size: 18.sp),
-            12.width,
-            Text(
-              _listing?.sellerPhone ?? context.l10n.productPhoneReveal,
-              style: AppTextStyle.primaryText.copyWith(
-                color: AppColor.activeColor,
-                fontSize: 14.sp,
-                decoration: TextDecoration.underline,
-                decorationColor: AppColor.activeColor,
+      child: Tooltip(
+        message: !_canCallSeller ? context.l10n.phoneNumberUnavailable : '',
+        child: Container(
+          height: 48.h,
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          decoration: BoxDecoration(
+            color: AppColor.bgSurfaceColor,
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.call,
+                color: !_canCallSeller ? Colors.white38 : AppColor.activeColor,
+                size: 18.sp,
               ),
-            ),
-            const Spacer(),
-            Icon(Icons.chevron_right, color: Colors.white38, size: 20.sp),
-          ],
+              12.width,
+              Text(
+                phone?.fullNumber ?? context.l10n.productPhoneReveal,
+                style: AppTextStyle.primaryText.copyWith(
+                  color: !_canCallSeller
+                      ? Colors.white38
+                      : AppColor.activeColor,
+                  fontSize: 14.sp,
+                  decoration: !_canCallSeller ? null : TextDecoration.underline,
+                  decorationColor: AppColor.activeColor,
+                ),
+              ),
+              const Spacer(),
+              Icon(Icons.chevron_right, color: Colors.white38, size: 20.sp),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  bool get _canCallSeller => _callResolution.phones.isNotEmpty;
+
+  Future<void> _callSeller() async {
+    await callResolvedSeller(
+      context,
+      _callResolution,
+      sellerId: _listing?.sellerId,
     );
   }
 
@@ -571,8 +710,12 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
   }
 
   Widget _buildReportButton() {
+    final currentUserId = context.read<AuthBloc>().state.session?.user.id;
     final listingId = _listing?.id;
     final sellerId = _listing?.sellerId;
+    if (isOwnSeller(currentUserId, sellerId)) {
+      return const SizedBox.shrink();
+    }
     return Row(
       children: [
         InkWell(
@@ -636,28 +779,11 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.localizedApiError(error))),
+      );
     }
   }
-
-  final List<Product> _listings = const [
-    Product(
-      id: 'sample-1',
-      imageUrls: ['assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif'],
-      price: 2980,
-      currency: 'AZN',
-      title: 'Smartfon Apple iPhone 17 Pro 256GB Cosmic Orange...',
-    ),
-    Product(
-      id: 'sample-2',
-      imageUrls: ['assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif'],
-      price: 2980,
-      currency: 'AZN',
-      title: 'Smartfon Apple iPhone 17 Pro 256GB Cosmic Orange...',
-    ),
-  ];
 
   Widget _buildOtherListings() {
     return Column(
@@ -672,19 +798,35 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
           ),
         ),
         16.height,
-        GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12.w,
-            mainAxisSpacing: 12.h,
-            childAspectRatio: 0.62,
+        if (_isLoadingSellerListings)
+          const Center(child: CircularProgressIndicator())
+        else if (_sellerListingsError != null)
+          Column(
+            children: [
+              Text(
+                context.l10n.localizedApiError(_sellerListingsError!),
+                textAlign: TextAlign.center,
+              ),
+              TextButton(
+                onPressed: _loadSellerListings,
+                child: Text(context.l10n.retryAgain),
+              ),
+            ],
+          )
+        else if (_sellerListings.isNotEmpty)
+          GridView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            shrinkWrap: true,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12.w,
+              mainAxisSpacing: 12.h,
+              childAspectRatio: 0.62,
+            ),
+            itemCount: _sellerListings.length,
+            itemBuilder: (context, index) =>
+                ProductCard(product: _sellerListings[index]),
           ),
-          itemCount: _listings.length,
-          itemBuilder: (context, index) =>
-              ProductCard(product: _listings[index]),
-        ),
       ],
     );
   }
@@ -728,11 +870,9 @@ class _ProductDetailsSheetState extends State<ProductDetailsSheet> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (_listing?.sellerPhone?.isNotEmpty == true) ...[
+        if (_callResolution.phones.isNotEmpty) ...[
           GestureDetector(
-            onTap: () {
-              callSeller(context, _listing?.sellerPhone);
-            },
+            onTap: _callSeller,
             child: Container(
               width: 44.w,
               height: 44.h,

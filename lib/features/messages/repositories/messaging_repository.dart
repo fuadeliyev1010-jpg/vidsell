@@ -5,9 +5,10 @@ import 'package:vidsell/features/messages/model/notification_item_model.dart';
 abstract interface class MessagingRepository {
   Future<List<ConversationModel>> fetchConversations();
 
-  Future<ConversationModel> getOrCreateConversation({
-    required String participantId,
-    required String? listingId,
+  Future<ConversationModel> createConversation({
+    required String recipientId,
+    required String? productId,
+    required String content,
     required String participantName,
     String? participantAvatar,
     String? listingTitle,
@@ -18,6 +19,8 @@ abstract interface class MessagingRepository {
   Future<List<ChatMessageModel>> fetchMessages(String conversationId);
 
   Future<void> markConversationRead(String conversationId);
+
+  Future<void> setConversationMuted(String conversationId, bool muted);
 
   Future<ChatMessageModel> sendMessage(String conversationId, String text);
 

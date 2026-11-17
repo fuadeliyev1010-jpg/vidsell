@@ -98,9 +98,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   void _showError(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(error.toString())));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.localizedApiError(error))),
+    );
   }
 
   @override
@@ -127,7 +127,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       child: TextButton(
                         onPressed: _loadNotifications,
                         child: Text(
-                          _loadError.toString(),
+                          context.l10n.localizedApiError(_loadError!),
                           textAlign: TextAlign.center,
                         ),
                       ),

@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/features/home/bloc/home_bloc.dart';
 import 'package:vidsell/features/home/repositories/mock_home_repository.dart';
 import 'package:vidsell/features/home/widgets/home_listing_media.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
+import 'package:vidsell/models/enums/product_status.dart';
+import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/video/feed_item.dart';
 
 void main() {
@@ -48,6 +51,7 @@ void main() {
             'title': 'Phone',
             'price': 1250,
             'currency': 'AZN',
+            'thumbnailUrl': 'https://cdn.example.com/listing-7-thumb.jpg',
             'imageUrls': ['https://cdn.example.com/listing-7.jpg'],
             'sellerId': 'seller-7',
             'sellerName': 'Seller',
@@ -71,11 +75,30 @@ void main() {
         'https://cdn.example.com/listing-7.jpg',
       );
       expect(item.product?.sellerPhone, isNull);
+      expect(
+        item.product?.thumbnailUrl,
+        'https://cdn.example.com/listing-7-thumb.jpg',
+      );
       expect(item.product?.latitude, isNull);
       expect(item.product?.longitude, isNull);
       expect(item.videoUrl, 'https://cdn.example.com/listing-video.m3u8');
     },
   );
+
+  test('feed safety filter retains only ACTIVE product items', () {
+    FeedItem item(String id, ProductStatus? status) => FeedItem(
+      videoId: id,
+      products: [Product(id: id, title: id, price: 1, status: status)],
+    );
+
+    final visible = retainActiveFeedItems([
+      item('active', ProductStatus.active),
+      item('inactive', ProductStatus.inactive),
+      item('missing-status', null),
+    ]);
+
+    expect(visible.map((feedItem) => feedItem.id), ['active']);
+  });
 
   test(
     'feed item without a Product keeps its video playable without crashing',

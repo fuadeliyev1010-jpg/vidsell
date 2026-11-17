@@ -163,7 +163,7 @@ void main() {
       'followers': 6,
       'range': '7d',
       'series': [
-        {'date': '2026-01-02', 'calls': 1, 'messages': 2},
+        {'date': '2026-01-02', 'views': 9, 'calls': 1, 'messages': 2},
       ],
       'unexpected': {'nested': true},
     });
@@ -176,6 +176,7 @@ void main() {
     expect(statistics.range, '7d');
     expect(statistics.series.single.calls, 1);
     expect(statistics.series.single.messages, 2);
+    expect(statistics.series.single.views, 9);
     expect(
       statistics.series.single.date?.toIso8601String(),
       '2026-01-02T00:00:00.000',

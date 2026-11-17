@@ -148,6 +148,9 @@ class AuthState extends Equatable {
 
   String? get displayError {
     if (errorMessage == null || errorMessage!.isEmpty) return errorCode;
+    if (errorCode != null && errorMessage!.contains(errorCode!)) {
+      return errorMessage;
+    }
     return errorCode == null ? errorMessage : '$errorMessage ($errorCode)';
   }
 

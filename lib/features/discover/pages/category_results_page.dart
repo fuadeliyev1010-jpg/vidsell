@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/feature_flags.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
@@ -49,9 +50,15 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
   List<Product> _allListings = const [];
   bool _isLoadingListings = true;
   String? _loadError;
-  int _activeFilterCount = 1;
   String _selectedBrand = 'all';
   String _searchQuery = '';
+
+  int get _activeFilterCount => countActiveListingFilters(
+    filter: _activeFilter,
+    selectedSubcategoryId: _selectedSubcategoryId,
+    selectedBrand: _selectedBrand,
+    searchQuery: _searchQuery,
+  );
 
   @override
   void initState() {
@@ -80,6 +87,7 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
         size: 50,
         categoryId: activeFilter?.categoryId ?? widget.categoryId,
         subcategoryId: _selectedSubcategoryId,
+        brand: _selectedBrand == 'all' ? null : _selectedBrand,
         cityId: activeFilter?.cityId,
         sellerType: activeFilter?.sellerType,
       );
@@ -162,13 +170,24 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
       setState(() {
         _activeFilter = result;
         _selectedSubcategoryId = result.subcategoryId;
-        _activeFilterCount = 1;
-        if (result.minPrice != null) _activeFilterCount++;
-        if (result.maxPrice != null) _activeFilterCount++;
-        if (result.cityName != null) _activeFilterCount++;
+        _selectedBrand = 'all';
       });
       _loadListings(filter: result);
     }
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _activeFilter = ListingFilter(
+        categoryId: _activeFilter?.categoryId ?? widget.categoryId,
+        categoryName: _activeFilter?.categoryName ?? widget.title,
+      );
+      _selectedSubcategoryId = null;
+      _selectedBrand = 'all';
+      _searchQuery = '';
+      _searchController.clear();
+    });
+    _loadListings();
   }
 
   void _openMap(List<Product> listings) {
@@ -230,29 +249,37 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
                               onSubcategorySelected: (subcategoryId) {
                                 setState(() {
                                   _selectedSubcategoryId = subcategoryId;
+                                  _selectedBrand = 'all';
                                 });
                                 _loadListings();
                               },
                               onBrandSelected: (brand) {
                                 setState(() => _selectedBrand = brand);
+                                _loadListings();
                               },
                             );
                           },
                         ),
                       ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16.w, 28.h, 16.w, 18.h),
-                          child: Text(
-                            context.l10n.vipListings,
-                            style: AppTextStyle.primaryText.copyWith(
-                              color: AppColor.secondaryTextColor,
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.w400,
+                      if (FeatureFlags.promotionsEnabledFor(context))
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16.w,
+                              28.h,
+                              16.w,
+                              18.h,
+                            ),
+                            child: Text(
+                              context.l10n.vipListings,
+                              style: AppTextStyle.primaryText.copyWith(
+                                color: AppColor.secondaryTextColor,
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w400,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       if (_isLoadingListings)
                         const SliverToBoxAdapter(
                           child: Padding(
@@ -286,14 +313,22 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: EdgeInsets.all(32.w),
-                            child: Center(
-                              child: Text(
-                                context.l10n.noMatchingListings,
-                                style: AppTextStyle.primaryText.copyWith(
-                                  color: AppColor.secondaryTextColor,
-                                  fontSize: 13.sp,
+                            child: Column(
+                              children: [
+                                Text(
+                                  context.l10n.noMatchingListings,
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyle.primaryText.copyWith(
+                                    color: AppColor.secondaryTextColor,
+                                    fontSize: 13.sp,
+                                  ),
                                 ),
-                              ),
+                                if (_activeFilterCount > 0)
+                                  TextButton(
+                                    onPressed: _clearFilters,
+                                    child: Text(context.l10n.clearFilters),
+                                  ),
+                              ],
                             ),
                           ),
                         )

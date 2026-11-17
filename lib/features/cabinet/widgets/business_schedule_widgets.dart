@@ -218,8 +218,8 @@ class _BusinessScheduleTimeButtonState
       color: AppColor.bgElavated,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints(
-        minWidth: 86.w,
-        maxWidth: 86.w,
+        minWidth: 100.w,
+        maxWidth: 100.w,
         maxHeight: 220.h,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.r)),
@@ -254,9 +254,9 @@ class _BusinessScheduleTimeButtonState
         );
       }).toList(),
       child: Container(
-        width: 86.w,
+        width: 100.w,
         height: 33.h,
-        padding: EdgeInsets.symmetric(horizontal: 10.w),
+        padding: EdgeInsets.symmetric(horizontal: 8.w),
         decoration: BoxDecoration(
           color: AppColor.bgElavated,
           borderRadius: BorderRadius.circular(10.r),
@@ -276,7 +276,7 @@ class _BusinessScheduleTimeButtonState
               color: _isOpen
                   ? AppColor.activeColor
                   : AppColor.tertiaryTextColor,
-              size: 15.sp,
+              size: 14.sp,
             ),
           ],
         ),

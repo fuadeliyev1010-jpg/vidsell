@@ -72,12 +72,17 @@ class EngagementItem {
 
   static String? _imageUrl(Map<String, dynamic> resource) {
     final image = _stringOrNull(
-      resource['imageUrl'] ??
-          resource['thumbnailUrl'] ??
+      resource['thumbnailUrl'] ??
+          resource['imageUrl'] ??
           resource['avatarUrl'] ??
           resource['logoUrl'],
     );
     if (image != null) return image;
+    final imageUrls = resource['imageUrls'];
+    if (imageUrls is List) {
+      final firstImage = imageUrls.whereType<String>().firstOrNull;
+      if (firstImage != null && firstImage.isNotEmpty) return firstImage;
+    }
     final media = resource['media'];
     if (media is List) {
       for (final entry in media.whereType<Map>()) {

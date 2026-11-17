@@ -50,7 +50,7 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> requestPasswordReset(SendOtpRequest request) =>
-      _client.sendOtp(request.phoneNumber);
+      _client.sendOtp('${request.countryCode}${request.phoneNumber}');
 
   @override
   Future<void> resetPassword(ResetPasswordRequest request) async {}

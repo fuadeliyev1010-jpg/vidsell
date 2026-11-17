@@ -81,6 +81,40 @@ void main() {
       ),
     );
     expect(find.text('Samsung'), findsOneWidget);
+    expect(find.text('Brands'), findsOneWidget);
+
+    await _pumpChipRows(
+      tester,
+      CategoryChipRows(
+        categoryId: 'ELECTRONICS',
+        subcategories: const [
+          Subcategory(
+            id: 'ACCESSORIES',
+            label: 'Accessories',
+            categoryId: 'ELECTRONICS',
+          ),
+        ],
+        selectedSubcategoryId: 'ACCESSORIES',
+        selectedBrand: 'all',
+        onSubcategorySelected: (_) {},
+        onBrandSelected: (_) {},
+      ),
+    );
+    expect(find.text('Samsung'), findsNothing);
+    expect(find.text('Brands'), findsNothing);
+
+    await _pumpChipRows(
+      tester,
+      CategoryChipRows(
+        categoryId: 'ELECTRONICS',
+        subcategories: subcategories,
+        selectedSubcategoryId: null,
+        selectedBrand: 'all',
+        onSubcategorySelected: (_) {},
+        onBrandSelected: (_) {},
+      ),
+    );
+    expect(find.text('Samsung'), findsNothing);
 
     await _pumpChipRows(
       tester,

@@ -18,5 +18,5 @@ class ApiException implements Exception {
   String? get code => apiError?.code;
 
   @override
-  String toString() => message;
+  String toString() => code == null ? message : '$code: $message';
 }

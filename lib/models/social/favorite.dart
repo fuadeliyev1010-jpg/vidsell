@@ -34,8 +34,8 @@ class Favorite {
       price: _double(product['price']),
       city: '${product['city'] ?? product['cityName'] ?? ''}',
       imageUrl: _resolveMedia(
-        product['imageUrl'] as String? ??
-            product['thumbnailUrl'] as String? ??
+        product['thumbnailUrl'] as String? ??
+            product['imageUrl'] as String? ??
             _firstImage(product['imageUrls']),
         mediaOrigin,
       ),

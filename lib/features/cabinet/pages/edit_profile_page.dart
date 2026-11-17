@@ -7,6 +7,7 @@ import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/features/cabinet/pages/basic_info_page.dart';
+import 'package:vidsell/features/cabinet/pages/account_action_pages.dart';
 import 'package:vidsell/models/user/user.dart';
 import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
 import 'package:vidsell/features/cabinet/widgets/cabin_appbar.dart';
@@ -125,7 +126,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               Icons.chevron_right_rounded,
               color: Colors.white70,
             ),
-            onTap: () {},
+            onTap: () => context.goTo(const ChangePhonePage()),
           ),
           _buildDivider(),
           _buildSettingRow(
@@ -135,7 +136,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               Icons.chevron_right_rounded,
               color: Colors.white70,
             ),
-            onTap: () {},
+            onTap: () => context.goTo(const ChangePasswordPage()),
           ),
         ],
       ),
@@ -231,7 +232,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               Icons.chevron_right_rounded,
               color: Colors.white70,
             ),
-            onTap: () {},
+            onTap: () => showDeleteAccountDialog(context),
           ),
         ],
       ),
@@ -333,7 +334,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               Icons.chevron_right_rounded,
               color: Color(0xFFFF5A5A),
             ),
-            onTap: () {},
+            onTap: () => showDeleteAccountDialog(context),
           ),
         ],
       ),
