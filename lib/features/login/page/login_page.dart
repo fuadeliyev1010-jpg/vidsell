@@ -14,7 +14,6 @@ import 'package:vidsell/features/login/page/forgot_password_page.dart';
 import 'package:vidsell/features/register/page/register_page.dart';
 import 'package:vidsell/features/home/page/home_page.dart';
 import 'package:vidsell/features/login/widgets/login_terms_text.dart';
-import 'package:vidsell/features/login/widgets/social_login_section.dart';
 import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
@@ -342,11 +341,6 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         14.height,
                         const LoginTermsText(),
-
-                        if (!apiMode) ...[
-                          28.height,
-                          const SocialLoginSection(),
-                        ],
                       ],
                     ),
                   ),

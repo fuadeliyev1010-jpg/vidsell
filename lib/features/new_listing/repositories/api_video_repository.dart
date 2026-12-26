@@ -7,6 +7,8 @@ import 'package:vidsell/features/new_listing/repositories/video_repository.dart'
 import 'package:vidsell/models/enums/video_status.dart';
 import 'package:vidsell/models/video/video.dart';
 
+class VideoProcessingFailed implements Exception {}
+
 class ApiVideoRepository implements VideoRepository {
   ApiVideoRepository(this._client);
 
@@ -38,7 +40,7 @@ class ApiVideoRepository implements VideoRepository {
         case VideoStatus.processed:
           return video;
         case VideoStatus.failed:
-          throw StateError('video_processing_failed');
+          throw VideoProcessingFailed();
         case VideoStatus.uploaded:
         case VideoStatus.processing:
         case VideoStatus.paused:

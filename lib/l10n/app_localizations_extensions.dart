@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
@@ -12,13 +13,23 @@ extension AppLocalizationsErrorMessages on AppLocalizations {
     'INVALID_OTP' || 'INVALID_VERIFICATION_CODE' => invalidOtpCode,
     'ACCOUNT_ALREADY_REGISTERED' => accountAlreadyRegistered,
     'IDENTIFIER_REQUIRED' => loginIdentifierRequired,
+    'SERVER_UNAVAILABLE' => 'Sunucuya ulaşılamıyor, tekrar deneyin',
     'CONNECTIONTIMEOUT' || 'RECEIVETIMEOUT' || 'SENDTIMEOUT' => serverTimeout,
-    'CONNECTIONERROR' => serverUnavailable,
+    'CONNECTIONERROR' => 'Sunucuya ulaşılamıyor, tekrar deneyin',
     _ => authRequestFailed,
   };
 
   String localizedApiError(Object error) {
     if (error is! ApiException) return genericError;
+    if ((error.statusCode != null && error.statusCode! >= 500) ||
+        {
+          DioExceptionType.connectionTimeout,
+          DioExceptionType.sendTimeout,
+          DioExceptionType.receiveTimeout,
+          DioExceptionType.connectionError,
+        }.contains(error.underlyingType)) {
+      return 'Sunucuya ulaşılamıyor, tekrar deneyin';
+    }
     final code = (error.code ?? error.apiError?.messageKey ?? '')
         .trim()
         .toUpperCase();
@@ -35,8 +46,11 @@ extension AppLocalizationsErrorMessages on AppLocalizations {
       'INSUFFICIENT_BALANCE' => promotionInsufficientBalance,
       'ERROR_PAYMENT_MOCK_DISABLED' => topUpPaymentUnavailable,
       'MONETIZATION_DISABLED' => 'Bu özellik şu anda kullanılamıyor',
-      'CONNECTIONERROR' => serverUnavailable,
-      'CONNECTIONTIMEOUT' || 'RECEIVETIMEOUT' || 'SENDTIMEOUT' => serverTimeout,
+      'SERVER_UNAVAILABLE' ||
+      'CONNECTIONERROR' ||
+      'CONNECTIONTIMEOUT' ||
+      'RECEIVETIMEOUT' ||
+      'SENDTIMEOUT' => 'Sunucuya ulaşılamıyor, tekrar deneyin',
       _ => genericError,
     };
   }

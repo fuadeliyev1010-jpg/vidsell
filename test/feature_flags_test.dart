@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -39,7 +40,11 @@ void main() {
   test(
     'fails closed for an unknown response shape and forced-off mode',
     () async {
-      final adapter = _FeatureFlagsAdapter({'walletEnabled': true});
+      final adapter = _FeatureFlagsAdapter({
+        'paymentsEnabled': true,
+        'walletEnabled': true,
+        'promotionsEnabled': true,
+      });
       final (client, dio) = _createClient(adapter);
       final flags = FeatureFlags(client, forceMonetizationOff: false);
       addTearDown(() {
@@ -48,6 +53,12 @@ void main() {
         dio.close(force: true);
       });
 
+      await flags.refresh();
+      expect(flags.paymentsEnabled, isTrue);
+      expect(flags.walletEnabled, isTrue);
+      expect(flags.promotionsEnabled, isTrue);
+
+      adapter.response = {'walletEnabled': true};
       await flags.refresh();
       expect(flags.paymentsEnabled, isFalse);
       expect(flags.walletEnabled, isFalse);
@@ -65,6 +76,51 @@ void main() {
       expect(forcedOff.walletEnabled, isFalse);
       expect(forcedOff.promotionsEnabled, isFalse);
     },
+  );
+
+  testWidgets(
+    'keeps cached flags on timeout and retries only once',
+    (tester) async {
+      final adapter = _FeatureFlagsAdapter({
+        'paymentsEnabled': true,
+        'walletEnabled': true,
+        'promotionsEnabled': true,
+      });
+      final (client, dio) = _createClient(adapter);
+      final flags = FeatureFlags.forTesting(
+        client: client,
+        requestTimeout: const Duration(milliseconds: 10),
+        retryDelay: const Duration(milliseconds: 10),
+      );
+      addTearDown(() {
+        flags.dispose();
+        client.dispose();
+        dio.close(force: true);
+      });
+
+      // Dio schedules zero-delay timers as well as microtasks. Advance the
+      // fake clock through the first load and both timeout windows.
+      unawaited(flags.refresh());
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(flags.walletEnabled, isTrue);
+
+      adapter.blockResponses = true;
+      unawaited(flags.refresh());
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(flags.walletEnabled, isTrue);
+
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(seconds: 1));
+      expect(adapter.paths, ['/features', '/features', '/features']);
+      expect(flags.walletEnabled, isTrue);
+
+      for (final pendingResponse in adapter.pendingResponses) {
+        pendingResponse.complete(_flagsResponse());
+      }
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+    timeout: const Timeout(Duration(seconds: 15)),
   );
 
   test(
@@ -145,7 +201,9 @@ class _FeatureFlagsAdapter implements HttpClientAdapter {
 
   Map<String, dynamic> response;
   final paths = <String>[];
+  final pendingResponses = <Completer<ResponseBody>>[];
   int statusCode = 200;
+  bool blockResponses = false;
 
   @override
   Future<ResponseBody> fetch(
@@ -154,6 +212,11 @@ class _FeatureFlagsAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     paths.add(options.path);
+    if (blockResponses) {
+      final pendingResponse = Completer<ResponseBody>();
+      pendingResponses.add(pendingResponse);
+      return pendingResponse.future;
+    }
     return ResponseBody.fromString(
       jsonEncode(response),
       statusCode,
@@ -166,3 +229,15 @@ class _FeatureFlagsAdapter implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 }
+
+ResponseBody _flagsResponse() => ResponseBody.fromString(
+  jsonEncode({
+    'paymentsEnabled': true,
+    'walletEnabled': true,
+    'promotionsEnabled': true,
+  }),
+  200,
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
+);

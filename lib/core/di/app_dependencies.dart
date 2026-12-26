@@ -100,7 +100,7 @@ class AppDependencies {
 
     listingRepository = this.config.useMockBackend
         ? MockListingRepository(onListingCreated: mockUserListings!.addListing)
-        : ApiListingRepository(apiClient);
+        : ApiListingRepository(apiClient, images: imageUploadRepository);
 
     listingDetailRepository = this.config.useMockBackend
         ? MockListingDetailRepository(homeRepository: homeRepository)

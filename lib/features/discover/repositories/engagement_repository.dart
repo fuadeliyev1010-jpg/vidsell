@@ -61,6 +61,10 @@ abstract interface class EngagementRepository {
   });
   Future<void> recordStoreCall(String storeId);
   Future<void> clearFollowedStores();
+
+  /// The API records submitted queries on /search. Mocks record them here.
+  Future<List<SavedSearch>> fetchSearchHistory({String? submittedQuery});
+  Future<void> clearSearchHistory();
   Future<List<SavedSearch>> fetchSavedSearches();
   Future<SavedSearch> saveSearch(String query);
   Future<void> deleteSavedSearch(String savedSearchId);

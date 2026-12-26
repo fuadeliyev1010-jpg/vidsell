@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,9 +9,126 @@ import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
+import 'package:vidsell/features/auth/repositories/api_auth_repository.dart';
 import 'package:vidsell/models/user/user.dart';
 
 void main() {
+  test(
+    '401 retries consumed multipart bytes and preserves upload progress',
+    () async {
+      final uploads = _UploadAdapter();
+      final (client, _, dio, refreshDio) = await _createClient(
+        uploads,
+        _SuccessfulRefreshAdapter(),
+      );
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+        refreshDio.close(force: true);
+      });
+      var completions = 0;
+      final result = await client.postMultipart(
+        '/videos',
+        data: FormData.fromMap({
+          'file': MultipartFile.fromBytes([1, 2, 3], filename: 'movie.mp4'),
+        }),
+        onSendProgress: (sent, total) {
+          if (sent == total) completions++;
+        },
+      );
+      expect(result, {'ok': true});
+      expect(uploads.bodies, hasLength(2));
+      expect(uploads.bodies.last, uploads.bodies.first);
+      expect(completions, 2);
+    },
+  );
+
+  for (final rejected in [true, false]) {
+    test(
+      'late refresh (rejected = $rejected) cannot change a replacement session',
+      () async {
+        final refresh = _PausedAdapter();
+        final (client, store, dio, refreshDio) = await _createClient(
+          _AlwaysUnauthorizedAdapter(),
+          refresh,
+        );
+        addTearDown(() {
+          client.dispose();
+          dio.close(force: true);
+          refreshDio.close(force: true);
+        });
+        var expired = false;
+        final subscription = client.onSessionExpired.listen(
+          (_) => expired = true,
+        );
+        addTearDown(subscription.cancel);
+        final result = client.refreshTokenManually();
+        await refresh.started.future;
+        const newer = AuthSession(
+          accessToken: 'other',
+          refreshToken: 'other-refresh',
+          user: User(id: 'other'),
+        );
+        await store.write(newer);
+        refresh.response.complete(
+          rejected
+              ? _unauthorized()
+              : _jsonResponse({'accessToken': 'obsolete'}),
+        );
+        expect(await result, isNull);
+        await Future<void>.delayed(Duration.zero);
+        expect(expired, isFalse);
+        expect(await store.read(), newer);
+      },
+    );
+  }
+
+  test(
+    'local logout completes offline and pending refresh cannot restore the session',
+    () async {
+      final refresh = _PausedAdapter();
+      final remote = _PausedAdapter();
+      final (client, store, dio, refreshDio) = await _createClient(
+        remote,
+        refresh,
+      );
+      final bloc = AuthBloc(
+        repository: ApiAuthRepository(client: client, sessionStore: store),
+      );
+      addTearDown(() async {
+        await bloc.close();
+        client.dispose();
+        dio.close(force: true);
+        refreshDio.close(force: true);
+      });
+      bloc.add(const AuthStarted());
+      await bloc.stream.firstWhere(
+        (state) => state.status == AuthStatus.authenticated,
+      );
+      final result = client.refreshTokenManually();
+      await refresh.started.future;
+      bloc.add(const AuthLoggedOut());
+      await bloc.stream.firstWhere(
+        (state) => state.status == AuthStatus.unauthenticated,
+      );
+      expect(await store.read(), isNull);
+      final request = await remote.started.future;
+      expect(request.path, '/auth/logout');
+      expect(request.headers['Authorization'], 'Bearer stale-access');
+      remote.response.completeError(
+        DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionError,
+        ),
+      );
+      refresh.response.complete(_jsonResponse({'accessToken': 'obsolete'}));
+      expect(await result, isNull);
+      expect(await store.read(), isNull);
+      expect(bloc.state.session, isNull);
+    },
+  );
+
   test('retry 401 retains refreshed session for later requests', () async {
     final requestAdapter = _RetryUnauthorizedAdapter();
     final refreshAdapter = _SuccessfulRefreshAdapter();
@@ -82,6 +200,66 @@ void main() {
       expect((await sessionStore.read())?.accessToken, 'fresh-access');
     },
   );
+
+  test(
+    'refresh timeout keeps the session and fails with a friendly message',
+    () async {
+      final requestAdapter = _AlwaysUnauthorizedAdapter();
+      final refreshAdapter = _FailingRefreshAdapter(
+        DioExceptionType.receiveTimeout,
+      );
+      final (client, sessionStore, dio, refreshDio) = await _createClient(
+        requestAdapter,
+        refreshAdapter,
+      );
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+        refreshDio.close(force: true);
+      });
+
+      await expectLater(
+        client.get('/resource'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (error) => error.message,
+                'message',
+                'Sunucuya ulaşılamıyor, tekrar deneyin',
+              )
+              .having((error) => error.statusCode, 'statusCode', isNull),
+        ),
+      );
+
+      expect((await sessionStore.read())?.refreshToken, 'stale-refresh');
+      expect(refreshAdapter.requests, hasLength(1));
+    },
+  );
+
+  test('refresh 401 clears the session and notifies listeners', () async {
+    final requestAdapter = _AlwaysUnauthorizedAdapter();
+    final refreshAdapter = _UnauthorizedRefreshAdapter();
+    final (client, sessionStore, dio, refreshDio) = await _createClient(
+      requestAdapter,
+      refreshAdapter,
+    );
+    var sessionExpiredEvents = 0;
+    final subscription = client.onSessionExpired.listen((_) {
+      sessionExpiredEvents++;
+    });
+    addTearDown(() async {
+      await subscription.cancel();
+      client.dispose();
+      dio.close(force: true);
+      refreshDio.close(force: true);
+    });
+
+    await _expectUnauthorized(client.get('/resource'));
+
+    expect(await sessionStore.read(), isNull);
+    expect(sessionExpiredEvents, 1);
+    expect(refreshAdapter.requests, hasLength(1));
+  });
 }
 
 Future<void> _expectUnauthorized(Future<dynamic> request) async {
@@ -121,6 +299,39 @@ Future<(ApiClient, InMemorySessionStore, Dio, Dio)> _createClient(
     refreshDio: refreshDio,
   );
   return (client, sessionStore, dio, refreshDio);
+}
+
+class _PausedAdapter implements HttpClientAdapter {
+  final started = Completer<RequestOptions>();
+  final response = Completer<ResponseBody>();
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? stream,
+    Future<void>? cancelFuture,
+  ) {
+    started.complete(options);
+    return response.future;
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _UploadAdapter implements HttpClientAdapter {
+  final bodies = <List<int>>[];
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? stream,
+    Future<void>? cancelFuture,
+  ) async {
+    bodies.add(await stream!.expand((bytes) => bytes).toList());
+    return bodies.length == 1 ? _unauthorized() : _jsonResponse({'ok': true});
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _RetryUnauthorizedAdapter implements HttpClientAdapter {
@@ -191,6 +402,43 @@ class _SuccessfulRefreshAdapter implements HttpClientAdapter {
       'refreshToken': 'fresh-refresh',
       'tokenType': 'Bearer',
     });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _FailingRefreshAdapter implements HttpClientAdapter {
+  _FailingRefreshAdapter(this.failureType);
+
+  final DioExceptionType failureType;
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    throw DioException(requestOptions: options, type: failureType);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _UnauthorizedRefreshAdapter implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    return _unauthorized();
   }
 
   @override

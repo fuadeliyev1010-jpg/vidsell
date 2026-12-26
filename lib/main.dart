@@ -121,7 +121,6 @@ final GlobalKey<ScaffoldMessengerState> appScaffoldMessengerKey =
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final AppDependencies _dependencies;
-  late final Future<void> _featureFlagsReady;
 
   @override
   void initState() {
@@ -135,7 +134,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       );
       unawaited(_refreshFeatureFlags());
     };
-    _featureFlagsReady = _refreshFeatureFlags();
+    unawaited(_refreshFeatureFlags());
   }
 
   @override
@@ -165,157 +164,139 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         ScreenUtil.configure(data: MediaQuery.of(context));
 
         final dependencies = _dependencies;
-        return FutureBuilder<void>(
-          future: _featureFlagsReady,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const MaterialApp(
-                home: Scaffold(
-                  backgroundColor: AppColor.primaryColor,
-                  body: Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  ),
-                ),
-              );
-            }
-            return ChangeNotifierProvider<FeatureFlags>.value(
-              value: dependencies.featureFlags,
-              child: MultiBlocProvider(
+        return ChangeNotifierProvider<FeatureFlags>.value(
+          value: dependencies.featureFlags,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider(
+                create: (_) =>
+                    AuthBloc(repository: dependencies.authRepository)
+                      ..add(const AuthStarted()),
+              ),
+              BlocProvider(create: (_) => AppNavigationCubit()),
+              BlocProvider(create: (_) => AppLocaleCubit()),
+              BlocProvider(create: (_) => AppRuntimeCubit()),
+              BlocProvider(
+                create: (_) =>
+                    FavoritesCubit(dependencies.engagementRepository),
+              ),
+              BlocProvider(
+                create: (_) =>
+                    FollowingCubit(dependencies.engagementRepository),
+              ),
+            ],
+            child: BlocListener<AuthBloc, AuthState>(
+              listenWhen: (previous, current) =>
+                  previous.status != current.status ||
+                  previous.session?.user.id != current.session?.user.id,
+              listener: (context, state) {
+                final favorites = context.read<FavoritesCubit>();
+                final following = context.read<FollowingCubit>();
+                if (state.status == AuthStatus.authenticated) {
+                  unawaited(_refreshFeatureFlags());
+                  favorites.reset();
+                  following.reset();
+                  unawaited(_loadEngagement(favorites, following));
+                } else if (state.status == AuthStatus.unauthenticated) {
+                  favorites.reset();
+                  following.reset();
+                }
+              },
+              child: MultiRepositoryProvider(
                 providers: [
-                  BlocProvider(
-                    create: (_) =>
-                        AuthBloc(repository: dependencies.authRepository)
-                          ..add(const AuthStarted()),
+                  RepositoryProvider<AccountActionsRepository>.value(
+                    value: dependencies.accountActionsRepository,
                   ),
-                  BlocProvider(create: (_) => AppNavigationCubit()),
-                  BlocProvider(create: (_) => AppLocaleCubit()),
-                  BlocProvider(create: (_) => AppRuntimeCubit()),
-                  BlocProvider(
-                    create: (_) =>
-                        FavoritesCubit(dependencies.engagementRepository),
+                  RepositoryProvider<DeviceRepository>.value(
+                    value: dependencies.deviceRepository,
                   ),
-                  BlocProvider(
-                    create: (_) =>
-                        FollowingCubit(dependencies.engagementRepository),
+                  RepositoryProvider<ChatRealtimeService>.value(
+                    value: dependencies.chatRealtimeService,
+                  ),
+                  RepositoryProvider<AppConfig>.value(
+                    value: dependencies.config,
+                  ),
+                  RepositoryProvider<ApiClient>.value(
+                    value: dependencies.apiClient,
+                  ),
+                  RepositoryProvider<ImageUploadRepository>.value(
+                    value: dependencies.imageUploadRepository,
+                  ),
+                  RepositoryProvider<AuthRepository>.value(
+                    value: dependencies.authRepository,
+                  ),
+                  RepositoryProvider<HomeRepository>.value(
+                    value: dependencies.homeRepository,
+                  ),
+                  RepositoryProvider<ListingRepository>.value(
+                    value: dependencies.listingRepository,
+                  ),
+                  RepositoryProvider<PromotionRepository>.value(
+                    value: dependencies.promotionRepository,
+                  ),
+                  RepositoryProvider<ListingDetailRepository>.value(
+                    value: dependencies.listingDetailRepository,
+                  ),
+                  RepositoryProvider<UserListingRepository>.value(
+                    value: dependencies.userListingRepository,
+                  ),
+                  RepositoryProvider<StatusCountRepository>.value(
+                    value: dependencies.statusCountRepository,
+                  ),
+                  RepositoryProvider<ProfileRepository>.value(
+                    value: dependencies.profileRepository,
+                  ),
+                  RepositoryProvider<WalletRepository>.value(
+                    value: dependencies.walletRepository,
+                  ),
+                  RepositoryProvider<PaymentProvider>.value(
+                    value: dependencies.paymentProvider,
+                  ),
+                  RepositoryProvider<BusinessRepository>.value(
+                    value: dependencies.businessRepository,
+                  ),
+                  RepositoryProvider<CityRepository>.value(
+                    value: dependencies.cityRepository,
+                  ),
+                  RepositoryProvider<SubcategoryRepository>.value(
+                    value: dependencies.subcategoryRepository,
+                  ),
+                  RepositoryProvider<EngagementRepository>.value(
+                    value: dependencies.engagementRepository,
+                  ),
+                  RepositoryProvider<SearchRepository>.value(
+                    value: dependencies.searchRepository,
+                  ),
+                  RepositoryProvider<MessagingRepository>.value(
+                    value: dependencies.messagingRepository,
                   ),
                 ],
-                child: BlocListener<AuthBloc, AuthState>(
-                  listenWhen: (previous, current) =>
-                      previous.status != current.status ||
-                      previous.session?.user.id != current.session?.user.id,
-                  listener: (context, state) {
-                    final favorites = context.read<FavoritesCubit>();
-                    final following = context.read<FollowingCubit>();
-                    if (state.status == AuthStatus.authenticated) {
-                      unawaited(_refreshFeatureFlags());
-                      favorites.reset();
-                      following.reset();
-                      unawaited(_loadEngagement(favorites, following));
-                    } else if (state.status == AuthStatus.unauthenticated) {
-                      favorites.reset();
-                      following.reset();
-                    }
+                child: BlocBuilder<AppLocaleCubit, Locale>(
+                  builder: (context, locale) {
+                    dependencies.apiClient.setLanguage(locale.languageCode);
+                    return ChatRealtimeLifecycle(
+                      service: dependencies.chatRealtimeService,
+                      child: MaterialApp.router(
+                        routerConfig: appRouter,
+                        scaffoldMessengerKey: appScaffoldMessengerKey,
+                        debugShowCheckedModeBanner: false,
+                        theme: AppTheme.darkTheme,
+                        darkTheme: AppTheme.darkTheme,
+                        themeMode: ThemeMode.dark,
+                        locale: locale,
+                        supportedLocales: AppLocalizations.supportedLocales,
+                        localizationsDelegates:
+                            AppLocalizations.localizationsDelegates,
+                        builder: (context, child) => AppRuntimeOverlay(
+                          child: DevicePreview.appBuilder(context, child),
+                        ),
+                      ),
+                    );
                   },
-                  child: MultiRepositoryProvider(
-                    providers: [
-                      RepositoryProvider<AccountActionsRepository>.value(
-                        value: dependencies.accountActionsRepository,
-                      ),
-                      RepositoryProvider<DeviceRepository>.value(
-                        value: dependencies.deviceRepository,
-                      ),
-                      RepositoryProvider<ChatRealtimeService>.value(
-                        value: dependencies.chatRealtimeService,
-                      ),
-                      RepositoryProvider<AppConfig>.value(
-                        value: dependencies.config,
-                      ),
-                      RepositoryProvider<FeatureFlags>.value(
-                        value: dependencies.featureFlags,
-                      ),
-                      RepositoryProvider<ApiClient>.value(
-                        value: dependencies.apiClient,
-                      ),
-                      RepositoryProvider<ImageUploadRepository>.value(
-                        value: dependencies.imageUploadRepository,
-                      ),
-                      RepositoryProvider<AuthRepository>.value(
-                        value: dependencies.authRepository,
-                      ),
-                      RepositoryProvider<HomeRepository>.value(
-                        value: dependencies.homeRepository,
-                      ),
-                      RepositoryProvider<ListingRepository>.value(
-                        value: dependencies.listingRepository,
-                      ),
-                      RepositoryProvider<PromotionRepository>.value(
-                        value: dependencies.promotionRepository,
-                      ),
-                      RepositoryProvider<ListingDetailRepository>.value(
-                        value: dependencies.listingDetailRepository,
-                      ),
-                      RepositoryProvider<UserListingRepository>.value(
-                        value: dependencies.userListingRepository,
-                      ),
-                      RepositoryProvider<StatusCountRepository>.value(
-                        value: dependencies.statusCountRepository,
-                      ),
-                      RepositoryProvider<ProfileRepository>.value(
-                        value: dependencies.profileRepository,
-                      ),
-                      RepositoryProvider<WalletRepository>.value(
-                        value: dependencies.walletRepository,
-                      ),
-                      RepositoryProvider<PaymentProvider>.value(
-                        value: dependencies.paymentProvider,
-                      ),
-                      RepositoryProvider<BusinessRepository>.value(
-                        value: dependencies.businessRepository,
-                      ),
-                      RepositoryProvider<CityRepository>.value(
-                        value: dependencies.cityRepository,
-                      ),
-                      RepositoryProvider<SubcategoryRepository>.value(
-                        value: dependencies.subcategoryRepository,
-                      ),
-                      RepositoryProvider<EngagementRepository>.value(
-                        value: dependencies.engagementRepository,
-                      ),
-                      RepositoryProvider<SearchRepository>.value(
-                        value: dependencies.searchRepository,
-                      ),
-                      RepositoryProvider<MessagingRepository>.value(
-                        value: dependencies.messagingRepository,
-                      ),
-                    ],
-                    child: BlocBuilder<AppLocaleCubit, Locale>(
-                      builder: (context, locale) {
-                        dependencies.apiClient.setLanguage(locale.languageCode);
-                        return ChatRealtimeLifecycle(
-                          service: dependencies.chatRealtimeService,
-                          child: MaterialApp.router(
-                            routerConfig: appRouter,
-                            scaffoldMessengerKey: appScaffoldMessengerKey,
-                            debugShowCheckedModeBanner: false,
-                            theme: AppTheme.darkTheme,
-                            darkTheme: AppTheme.darkTheme,
-                            themeMode: ThemeMode.dark,
-                            locale: locale,
-                            supportedLocales: AppLocalizations.supportedLocales,
-                            localizationsDelegates:
-                                AppLocalizations.localizationsDelegates,
-                            builder: (context, child) => AppRuntimeOverlay(
-                              child: DevicePreview.appBuilder(context, child),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
                 ),
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );

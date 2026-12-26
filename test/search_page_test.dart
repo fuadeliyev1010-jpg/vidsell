@@ -15,7 +15,46 @@ void main() {
 
   setUp(() async {
     await engagementRepository.clearSavedSearches();
+    await engagementRepository.clearSearchHistory();
   });
+
+  testWidgets(
+    'submitting and clearing history preserves explicitly saved queries',
+    (tester) async {
+      await engagementRepository.saveSearch('saved camera');
+      await _pumpSearchPage(
+        tester,
+        _FakeSearchRepository(suggestionsRequest: (_) async => []),
+        engagementRepository,
+      );
+      await tester.enterText(find.byType(TextField), 'phone');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        (await engagementRepository.fetchSavedSearches()).single.query,
+        'saved camera',
+      );
+      expect(
+        (await engagementRepository.fetchSearchHistory()).single.query,
+        'phone',
+      );
+      await tester.tap(find.byIcon(Icons.bookmark_border));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump(const Duration(milliseconds: 360));
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(SearchPage)),
+      )!;
+      await tester.tap(find.text(l10n.clear));
+      await tester.pumpAndSettle();
+      expect(await engagementRepository.fetchSearchHistory(), isEmpty);
+      expect(
+        (await engagementRepository.fetchSavedSearches()).map((s) => s.query),
+        ['phone', 'saved camera'],
+      );
+    },
+  );
 
   testWidgets('empty suggestions do not show hardcoded fallback items', (
     tester,

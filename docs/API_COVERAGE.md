@@ -7,7 +7,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | Endpoint | Status | Screen |
 |---|---|---|
 | POST `/api/v1/auth/forgot-password` | wired | Forgot password |
-| POST `/api/v1/auth/google` | mock-only | Login (no API repository method) |
+| POST `/api/v1/auth/google` | no UI | Provider integration pending |
 | POST `/api/v1/auth/login` | wired | Login |
 | POST `/api/v1/auth/logout` | wired | Account/logout |
 | POST `/api/v1/auth/refresh` | wired | All authenticated screens after 401 |
@@ -29,7 +29,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | POST `/api/v1/favorites/{productId}` | wired | Favorites and product cards |
 | GET `/api/v1/feed` | wired | Home/Discover feed |
 | GET `/api/v1/i18n/enums` | wired | Discover filters, listing form, wallet top-up |
-| POST `/api/v1/images` | wired | Store logo/banner and profile avatar uploads |
+| POST `/api/v1/images` | wired | Store logo/banner, profile avatar and listing cover uploads |
 | GET `/api/v1/notifications` | wired | Notifications |
 | PATCH `/api/v1/notifications/read-all` | wired | Notifications |
 | DELETE `/api/v1/notifications/{notificationId}` | wired | Notifications |
@@ -61,8 +61,8 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | GET `/api/v1/promotions/availability` | wired | Listing promotion |
 | GET `/api/v1/search` | wired | Search |
 | GET `/api/v1/search/autocomplete` | wired | Search suggestions |
-| DELETE `/api/v1/search/history` | mock-only | Search history |
-| GET `/api/v1/search/history` | mock-only | Search history |
+| DELETE `/api/v1/search/history` | wired | Clear recent searches |
+| GET `/api/v1/search/history` | wired | Recent searches |
 | GET `/api/v1/search/saved` | wired | Saved searches |
 | POST `/api/v1/search/saved` | wired | Save search |
 | DELETE `/api/v1/search/saved/{savedSearchId}` | wired | Saved searches |

@@ -23,6 +23,9 @@ class _ChatRealtimeLifecycleState extends State<ChatRealtimeLifecycle>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.service.setForeground(
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncUser(context.read<AuthBloc>().state);
     });
@@ -31,8 +34,12 @@ class _ChatRealtimeLifecycleState extends State<ChatRealtimeLifecycle>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final foreground = state == AppLifecycleState.resumed;
-    widget.service.setForeground(foreground);
-    if (foreground) _syncUser(context.read<AuthBloc>().state);
+    if (foreground) {
+      _syncUser(context.read<AuthBloc>().state);
+      widget.service.setForeground(true);
+    } else {
+      widget.service.setForeground(false);
+    }
   }
 
   void _syncUser(AuthState state) {

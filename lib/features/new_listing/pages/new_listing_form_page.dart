@@ -68,6 +68,8 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
   ContactMethod _contactMethod = ContactMethod.callsAndMessages;
   SellerType _sellerType = SellerType.individual;
   bool _isSubmitting = false;
+  bool _coverBusy = false;
+  ProductVideoAttachmentException? _pendingVideo;
   String? _priceError;
   final List<String> _videoUrls = [];
   final List<Duration> _videoDurations = [];
@@ -113,6 +115,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
       _contactMethod = ContactMethod.callsAndMessages;
       _sellerType = SellerType.individual;
       _videoUrls.clear();
+      _coverBusy = false;
       _videoDurations.clear();
       _videoCoverUrls.clear();
       _imageUrls.clear();
@@ -121,6 +124,44 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final pending = _pendingVideo;
+    if (pending != null) {
+      return Scaffold(
+        backgroundColor: AppColor.primaryColor,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24.w),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(pending.product.title, style: AppTextStyle.primaryText),
+                  16.height,
+                  Text(
+                    context.l10n.listingCreatedVideoFailed,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyle.primaryText,
+                  ),
+                  16.height,
+                  if (_isSubmitting)
+                    const CircularProgressIndicator()
+                  else ...[
+                    FilledButton(
+                      onPressed: () => _retryVideo(pending),
+                      child: Text(context.l10n.retry),
+                    ),
+                    TextButton(
+                      onPressed: () => context.goBack(),
+                      child: Text(context.l10n.close),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       body: SafeArea(
@@ -229,41 +270,55 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
                       ),
                     ],
                     24.height,
-                    ListingMediaSection(
-                      imagePaths: _imageUrls,
-                      videoPaths: _videoUrls,
-                      videoDurations: _videoDurations,
-                      onImageAdded: (path) =>
-                          setState(() => _imageUrls.add(path)),
-                      onImageRemoved: (index) =>
-                          setState(() => _imageUrls.removeAt(index)),
-                      onVideoAdded: (path, duration) => setState(() {
-                        _videoUrls.add(path);
-                        _videoDurations.add(duration);
-                        _videoCoverUrls.add('');
-                      }),
-                      onVideoRemoved: (index) => setState(() {
-                        final coverPath = _videoCoverUrls[index];
-                        if (coverPath.isNotEmpty) {
-                          _imageUrls.remove(coverPath);
-                        }
-                        _videoUrls.removeAt(index);
-                        _videoDurations.removeAt(index);
-                        _videoCoverUrls.removeAt(index);
-                      }),
-                      onVideoCoverChanged: (index, path) {
-                        if (index >= _videoCoverUrls.length) return;
-                        setState(() {
-                          final previousPath = _videoCoverUrls[index];
-                          _videoCoverUrls[index] = path;
-                          if (previousPath.isEmpty) {
-                            _imageUrls.add(path);
-                          } else {
-                            final imageIndex = _imageUrls.indexOf(previousPath);
-                            if (imageIndex >= 0) _imageUrls[imageIndex] = path;
+                    AbsorbPointer(
+                      absorbing: _isSubmitting,
+                      child: ListingMediaSection(
+                        onCoverBusy: (busy) {
+                          if (_coverBusy != busy) {
+                            setState(() => _coverBusy = busy);
                           }
-                        });
-                      },
+                        },
+                        imagePaths: _imageUrls,
+                        videoPaths: _videoUrls,
+                        videoDurations: _videoDurations,
+                        onImageAdded: (path) =>
+                            setState(() => _imageUrls.add(path)),
+                        onImageRemoved: (index) =>
+                            setState(() => _imageUrls.removeAt(index)),
+                        onVideoAdded: (path, duration) => setState(() {
+                          _coverBusy = true;
+                          _videoUrls.add(path);
+                          _videoDurations.add(duration);
+                          _videoCoverUrls.add('');
+                        }),
+                        onVideoRemoved: (index) => setState(() {
+                          _coverBusy = false;
+                          final coverPath = _videoCoverUrls[index];
+                          if (coverPath.isNotEmpty) {
+                            _imageUrls.remove(coverPath);
+                          }
+                          _videoUrls.removeAt(index);
+                          _videoDurations.removeAt(index);
+                          _videoCoverUrls.removeAt(index);
+                        }),
+                        onVideoCoverChanged: (index, path) {
+                          if (index >= _videoCoverUrls.length) return;
+                          setState(() {
+                            final previousPath = _videoCoverUrls[index];
+                            _videoCoverUrls[index] = path;
+                            if (previousPath.isEmpty) {
+                              _imageUrls.add(path);
+                            } else {
+                              final imageIndex = _imageUrls.indexOf(
+                                previousPath,
+                              );
+                              if (imageIndex >= 0) {
+                                _imageUrls[imageIndex] = path;
+                              }
+                            }
+                          });
+                        },
+                      ),
                     ),
                     24.height,
                     _buildFinishButton(),
@@ -482,7 +537,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
             borderRadius: BorderRadius.circular(12.r),
           ),
         ),
-        onPressed: _isSubmitting ? null : _submitListing,
+        onPressed: _isSubmitting || _coverBusy ? null : _submitListing,
         child: Text(
           _isSubmitting
               ? AppLocalizations.of(context)!.submitting
@@ -497,7 +552,21 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
     );
   }
 
+  Future<void> _retryVideo(ProductVideoAttachmentException pending) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final product = await pending.retry();
+      if (mounted) await _finishListing(product);
+    } on ProductVideoAttachmentException catch (error) {
+      if (mounted) setState(() => _pendingVideo = error);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
   Future<void> _submitListing() async {
+    if (_isSubmitting || _pendingVideo != null) return;
     final price = parseListingPrice(_priceController.text);
     final l10n = context.l10n;
     final invalidPrice = price == null || price <= 0;
@@ -507,7 +576,6 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
     final missing = <String>[
       if (_cityController.text.trim().isEmpty) l10n.listingFieldCity,
       if (_condition == null) l10n.listingFieldCondition,
-      if (_isMockBackend && _delivery == null) l10n.listingFieldDelivery,
       if (_titleController.text.trim().isEmpty) l10n.listingFieldTitle,
       if (_descriptionController.text.trim().isEmpty)
         l10n.listingFieldDescription,
@@ -560,27 +628,10 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
         sellerType: _sellerType,
         videoCoverPaths: List.unmodifiable(_videoCoverUrls),
       );
-      Product createdProduct;
-      try {
-        createdProduct = await _listingRepository.createListing(draft);
-      } on ProductVideoAttachmentException catch (error) {
-        createdProduct = error.product;
-        _showMessage(l10n.listingCreatedVideoFailed);
-      }
-      if (!mounted) return;
-      if (FeatureFlags.maybeOf(context)?.promotionsEnabled ?? false) {
-        await context.goToListingPromotion(product: createdProduct);
-      } else {
-        context.goAndClear(
-          ListingSubmissionSuccessPage(
-            product: createdProduct,
-            package: null,
-            purchase: null,
-            paidAmount: 0,
-            currency: createdProduct.currency,
-          ),
-        );
-      }
+      final product = await _listingRepository.createListing(draft);
+      if (mounted) await _finishListing(product);
+    } on ProductVideoAttachmentException catch (error) {
+      if (mounted) setState(() => _pendingVideo = error);
     } catch (error) {
       if (mounted) {
         final message = error is StateError && error.message == 'missing_media'
@@ -590,6 +641,22 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _finishListing(Product product) async {
+    if (FeatureFlags.maybeOf(context)?.promotionsEnabled ?? false) {
+      await context.goToListingPromotion(product: product);
+    } else {
+      context.goAndClear(
+        ListingSubmissionSuccessPage(
+          product: product,
+          package: null,
+          purchase: null,
+          paidAmount: 0,
+          currency: product.currency,
+        ),
+      );
     }
   }
 

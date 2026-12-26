@@ -225,8 +225,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _repository;
   late final StreamSubscription<void> _sessionExpiredSubscription;
 
-  String? _errorCode(Object error) =>
-      error is ApiException ? error.apiError?.code : null;
+  String? _errorCode(Object error) {
+    if (error is! ApiException) return null;
+    final underlyingType = error.underlyingType?.name.toUpperCase();
+    if ((error.statusCode != null && error.statusCode! >= 500) ||
+        {
+          'CONNECTIONTIMEOUT',
+          'SENDTIMEOUT',
+          'RECEIVETIMEOUT',
+          'CONNECTIONERROR',
+        }.contains(underlyingType)) {
+      return 'SERVER_UNAVAILABLE';
+    }
+    return error.apiError?.code;
+  }
 
   SendOtpRequest _otpRequest(String identifier) => SendOtpRequest(
     countryCode: _countryCode(identifier),
@@ -556,8 +568,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLoggedOut event,
     Emitter<AuthState> emit,
   ) async {
-    await _repository.logout();
-    emit(const AuthState(status: AuthStatus.unauthenticated));
+    try {
+      await _repository.logout();
+    } on ApiException {
+      debugPrint('Logout request failed.');
+    } finally {
+      emit(const AuthState(status: AuthStatus.unauthenticated));
+    }
   }
 
   void _onAuthFlowCancelled(AuthFlowCancelled event, Emitter<AuthState> emit) {

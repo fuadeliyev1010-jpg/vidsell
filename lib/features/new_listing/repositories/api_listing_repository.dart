@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/network/image_upload_repository.dart';
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/api_video_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
@@ -9,17 +12,21 @@ import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/product/product_request.dart';
 
 class ApiListingRepository implements ListingRepository {
-  ApiListingRepository(this._client);
+  ApiListingRepository(this._client, {ImageUploadRepository? images})
+    : _images = images ?? ApiImageUploadRepository(_client);
 
   final ApiClient _client;
+  final ImageUploadRepository _images;
 
   ApiVideoRepository get _videos => ApiVideoRepository(_client);
 
   @override
   Future<List<String>> uploadImages(List<String> localPaths) async {
-    throw UnsupportedError(
-      'Product image uploads are unavailable in API mode.',
-    );
+    return [
+      for (final path in localPaths)
+        if (path.isNotEmpty)
+          _isRemoteUrl(path) ? path : await _images.uploadImage(File(path)),
+    ];
   }
 
   @override
@@ -41,10 +48,9 @@ class ApiListingRepository implements ListingRepository {
       condition: _condition(draft.condition),
       brand: draft.brand.isEmpty ? null : draft.brand,
       modelName: draft.model.isEmpty ? null : draft.model,
-      imageUrls: [
-        for (final imageUrl in draft.imagePaths)
-          if (_isRemoteUrl(imageUrl)) imageUrl,
-      ],
+      imageUrls: await uploadImages(
+        {...draft.videoCoverPaths, ...draft.imagePaths}.toList(),
+      ),
     );
     final data = await _client.post('/products', data: request.toJson());
     if (data is! Map<String, dynamic>) {
@@ -59,20 +65,37 @@ class ApiListingRepository implements ListingRepository {
     }
 
     if (draft.videoPaths.isNotEmpty) {
-      try {
-        final uploadedVideo = await _videos.upload(draft.videoPaths.single);
-        if (uploadedVideo.id.isEmpty) {
-          throw StateError('Video response has no ID.');
-        }
-        final processedVideo = await _videos.waitUntilProcessed(
-          uploadedVideo.id,
-        );
-        await _videos.tagProduct(processedVideo.id, product.id);
-      } on Object catch (error) {
-        throw ProductVideoAttachmentException(product: product, cause: error);
-      }
+      return _attachVideo(product, draft.videoPaths.single);
     }
     return product;
+  }
+
+  Future<Product> _attachVideo(
+    Product product,
+    String path, {
+    String? videoId,
+  }) async {
+    try {
+      if (videoId == null) {
+        final uploaded = await _videos.upload(path);
+        if (uploaded.id.isEmpty) throw StateError('Video response has no ID.');
+        videoId = uploaded.id;
+      }
+      final processed = await _videos.waitUntilProcessed(videoId);
+      if (!processed.productIds.contains(product.id)) {
+        await _videos.tagProduct(videoId, product.id);
+      }
+      return product;
+    } catch (error) {
+      // A terminal processing failure needs a fresh upload. A timeout or
+      // network failure can resume at the existing video.
+      final resumeId = error is VideoProcessingFailed ? null : videoId;
+      throw ProductVideoAttachmentException(
+        product: product,
+        cause: error,
+        retry: () => _attachVideo(product, path, videoId: resumeId),
+      );
+    }
   }
 
   ProductCategory _category(String categoryId) {

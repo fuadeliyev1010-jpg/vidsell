@@ -45,6 +45,9 @@ class _SearchPageState extends State<SearchPage> {
   String? _searchError;
   int _suggestionRequestId = 0;
   int _searchRequestId = 0;
+  int _historyVersion = 0;
+  String? _savedQuery;
+  bool _saving = false;
   AuthBloc? _authBloc;
   StreamSubscription<AuthState>? _authSubscription;
   late final SearchRepository _repository;
@@ -80,6 +83,13 @@ class _SearchPageState extends State<SearchPage> {
 
   void _handleAuthState(AuthState state) {
     if (!mounted) return;
+    _historyVersion++;
+    _searchRequestId++;
+    setState(() {
+      _recentSearches = const [];
+      _savedQuery = null;
+      _isLoadingResults = false;
+    });
     if (state.status == AuthStatus.authenticated) {
       _loadRecentSearches();
     } else {
@@ -91,20 +101,23 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  Future<void> _loadRecentSearches() async {
+  Future<void> _loadRecentSearches({String? submittedQuery}) async {
+    final version = ++_historyVersion;
     setState(() {
       _isLoadingRecentSearches = true;
       _recentSearchError = null;
     });
     try {
-      final searches = await _engagementRepository.fetchSavedSearches();
-      if (!mounted) return;
+      final searches = await _engagementRepository.fetchSearchHistory(
+        submittedQuery: submittedQuery,
+      );
+      if (!mounted || version != _historyVersion) return;
       setState(() {
         _recentSearches = searches;
         _isLoadingRecentSearches = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || version != _historyVersion) return;
       setState(() {
         _recentSearchError = error;
         _isLoadingRecentSearches = false;
@@ -170,6 +183,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _runSearch(String query) async {
+    _debounceTimer?.cancel();
     final normalized = query.trim();
     if (normalized.isEmpty) return;
 
@@ -193,18 +207,7 @@ class _SearchPageState extends State<SearchPage> {
         _isLoadingResults = false;
       });
 
-      try {
-        await _engagementRepository.saveSearch(normalized);
-        if (!_isCurrentSearchRequest(requestId, normalized)) return;
-        final searches = await _engagementRepository.fetchSavedSearches();
-        if (!_isCurrentSearchRequest(requestId, normalized)) return;
-        setState(() => _recentSearches = searches);
-      } catch (_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
-      }
+      await _loadRecentSearches(submittedQuery: normalized);
     } catch (_) {
       if (!_isCurrentSearchRequest(requestId, normalized)) return;
       setState(() {
@@ -224,33 +227,45 @@ class _SearchPageState extends State<SearchPage> {
       requestId == _searchRequestId &&
       _searchController.text.trim() == query;
 
-  Future<void> _removeRecentSearch(String searchId) async {
-    final previous = _recentSearches;
-    setState(() {
-      _recentSearches = _recentSearches.where((s) => s.id != searchId).toList();
-    });
+  Future<void> _saveQuery() async {
+    final query = _searchController.text.trim();
+    final requestId = _searchRequestId;
+    if (_saving || query.isEmpty) return;
+    setState(() => _saving = true);
     try {
-      await _engagementRepository.deleteSavedSearch(searchId);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _recentSearches = previous);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      await _engagementRepository.saveSearch(query);
+      if (_isCurrentSearchRequest(requestId, query)) {
+        setState(() => _savedQuery = query);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _clearAllRecentSearches() async {
-    final previous = _recentSearches;
-    setState(() => _recentSearches = const []);
+    final version = ++_historyVersion;
+    setState(() => _isLoadingRecentSearches = true);
     try {
-      await _engagementRepository.clearSavedSearches();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _recentSearches = previous);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      await _engagementRepository.clearSearchHistory();
+      if (mounted && version == _historyVersion) {
+        setState(() => _recentSearches = const []);
+      }
+    } catch (_) {
+      if (mounted && version == _historyVersion) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.genericError)));
+      }
+    } finally {
+      if (mounted && version == _historyVersion) {
+        setState(() => _isLoadingRecentSearches = false);
+      }
     }
   }
 
@@ -272,6 +287,29 @@ class _SearchPageState extends State<SearchPage> {
         child: Column(
           children: [
             _buildSearchHeader(),
+            if (_hasSearched &&
+                _isSearching &&
+                !_isLoadingResults &&
+                _searchError == null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed:
+                      _saving || _savedQuery == _searchController.text.trim()
+                      ? null
+                      : _saveQuery,
+                  icon: Icon(
+                    _savedQuery == _searchController.text.trim()
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                  ),
+                  label: Text(
+                    _savedQuery == _searchController.text.trim()
+                        ? context.l10n.savedSearch
+                        : context.l10n.save,
+                  ),
+                ),
+              ),
             Expanded(
               child: _isSearching
                   ? _buildSuggestionsList()
@@ -437,18 +475,6 @@ class _SearchPageState extends State<SearchPage> {
                   color: Colors.white,
                   fontSize: 14.sp,
                 ),
-              ),
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(16.r),
-            onTap: () => _removeRecentSearch(item.id),
-            child: Padding(
-              padding: EdgeInsets.all(6.w),
-              child: Icon(
-                Icons.close,
-                color: AppColor.tertiaryTextColor,
-                size: 16.sp,
               ),
             ),
           ),

@@ -44,26 +44,30 @@ class ApiProfileRepository implements ProfileRepository {
   Future<User> _withAuthenticatedUser(User profile) async {
     final sessionStore = _sessionStore;
     if (sessionStore == null) return profile;
-    final session = await sessionStore.read();
-    if (session == null) return profile;
-    final user = session.user;
-    final updatedUser = profile.copyWith(
-      identifier: profile.phone.isNotEmpty ? profile.phone : user.identifier,
-    );
-    await sessionStore.write(session.copyWith(user: updatedUser));
-    return updatedUser;
+    return sessionStore.mutate(() async {
+      final session = await sessionStore.read();
+      if (session == null || profile.id != session.user.id) return profile;
+      final user = session.user;
+      final updatedUser = profile.copyWith(
+        identifier: profile.phone.isNotEmpty ? profile.phone : user.identifier,
+      );
+      await sessionStore.write(session.copyWith(user: updatedUser));
+      return updatedUser;
+    });
   }
 
   Future<void> _saveAuthenticatedProfile(User profile) async {
     final sessionStore = _sessionStore;
     if (sessionStore == null) return;
-    final session = await sessionStore.read();
-    if (session == null) return;
-    await sessionStore.write(
-      session.copyWith(
-        user: profile.copyWith(identifier: session.user.identifier),
-      ),
-    );
+    await sessionStore.mutate(() async {
+      final session = await sessionStore.read();
+      if (session == null || profile.id != session.user.id) return;
+      await sessionStore.write(
+        session.copyWith(
+          user: profile.copyWith(identifier: session.user.identifier),
+        ),
+      );
+    });
   }
 
   User _profile(dynamic data) {

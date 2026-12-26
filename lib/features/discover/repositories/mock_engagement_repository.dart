@@ -25,6 +25,7 @@ class MockEngagementRepository implements EngagementRepository {
   final Map<String, Map<String, EngagementItem>> _favoritesByUser = {};
   final Map<String, Map<String, EngagementItem>> _followingByUser = {};
   final Map<String, List<SavedSearch>> _savedSearchesByUser = {};
+  final Map<String, List<SavedSearch>> _historyByUser = {};
   final Map<String, LikeResponse> _videoLikes = {};
   final Map<String, List<Comment>> _videoComments = {};
   final Map<String, List<Review>> _productReviews = {};
@@ -282,6 +283,27 @@ class MockEngagementRepository implements EngagementRepository {
   @override
   Future<void> clearFollowedStores() async =>
       _followingByUser.remove(await _userScope);
+
+  @override
+  Future<List<SavedSearch>> fetchSearchHistory({String? submittedQuery}) async {
+    final history = _historyByUser.putIfAbsent(await _userScope, () => []);
+    if (submittedQuery != null) {
+      history.removeWhere((entry) => entry.query == submittedQuery);
+      history.insert(
+        0,
+        SavedSearch(
+          id: submittedQuery,
+          query: submittedQuery,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    return List.unmodifiable(history);
+  }
+
+  @override
+  Future<void> clearSearchHistory() async =>
+      _historyByUser.remove(await _userScope);
 
   @override
   Future<List<SavedSearch>> fetchSavedSearches() async =>

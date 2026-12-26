@@ -11,6 +11,38 @@ abstract interface class SessionStore {
   Future<void> clear();
 }
 
+/// Serialize read-modify-write operations without holding a lock during HTTP.
+extension SessionMutations on SessionStore {
+  static final _pending = Expando<Future<void>>();
+
+  Future<T> mutate<T>(Future<T> Function() action) {
+    final result = (_pending[this] ?? Future<void>.value()).then(
+      (_) => action(),
+    );
+    _pending[this] = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<bool> updateIfCurrent(
+    AuthSession original,
+    AuthSession? replacement,
+  ) => mutate(() async {
+    final current = await read();
+    if (current == null ||
+        current.user.id != original.user.id ||
+        current.accessToken != original.accessToken ||
+        current.refreshToken != original.refreshToken) {
+      return false;
+    }
+    if (replacement == null) {
+      await clear();
+    } else {
+      await write(replacement.copyWith(user: current.user));
+    }
+    return true;
+  });
+}
+
 class InMemorySessionStore implements SessionStore {
   AuthSession? _session;
 

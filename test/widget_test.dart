@@ -6,7 +6,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/main.dart';
 
 void main() {
@@ -22,7 +24,8 @@ void main() {
       ),
     );
 
-    // App should render at least one Scaffold (the LoginPage).
+    // App providers mount on the first frame; startup flag loading is detached.
+    expect(find.byType(BlocProvider<AuthBloc>), findsOneWidget);
     expect(find.byType(Scaffold), findsWidgets);
   });
 }

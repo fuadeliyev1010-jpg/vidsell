@@ -226,6 +226,23 @@ class ApiEngagementRepository implements EngagementRepository {
   }
 
   @override
+  Future<List<SavedSearch>> fetchSearchHistory({String? submittedQuery}) async {
+    final data = await _client.get('/search/history');
+    if (data is! Map || data['items'] is! List) {
+      throw const FormatException('Invalid search history response.');
+    }
+    return (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(SavedSearch.fromJson)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> clearSearchHistory() async {
+    await _client.delete('/search/history');
+  }
+
+  @override
   Future<List<SavedSearch>> fetchSavedSearches() async {
     final data = await _client.get('/search/saved');
     return parsePage(data, SavedSearch.fromJson).items;

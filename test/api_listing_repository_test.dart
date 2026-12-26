@@ -8,6 +8,7 @@ import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/api_listing_repository.dart';
+import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/models/enums/product_status.dart';
 
 void main() {
@@ -21,6 +22,9 @@ void main() {
       final videoPath =
           '${tempDirectory.path}${Platform.pathSeparator}video.mp4';
       await File(videoPath).writeAsBytes([1, 2, 3]);
+      await File(
+        '${tempDirectory.path}${Platform.pathSeparator}cover.jpg',
+      ).writeAsBytes([4, 5, 6]);
 
       final adapter = _ProductResponseAdapter();
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
@@ -59,9 +63,10 @@ void main() {
         'modelName': 'Model',
         'city': 'Baku',
         'condition': 'USED',
-        'imageUrls': <String>[],
+        'imageUrls': ['https://cdn.example.test/cover.jpg'],
       });
       expect(adapter.requests.map((request) => request.path), [
+        '/images',
         '/products',
         '/videos',
         '/videos/video-1',
@@ -75,7 +80,7 @@ void main() {
   );
 
   test(
-    'API product creation permits no local media and image upload is mock-only',
+    'API permits no media and reports a missing local file before publishing',
     () async {
       final adapter = _ProductResponseAdapter();
       final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
@@ -101,9 +106,45 @@ void main() {
         containsPair('imageUrls', <String>[]),
       );
       await expectLater(
-        repository.uploadImages(['local.jpg']),
-        throwsUnsupportedError,
+        repository.createListing(_draft(imagePaths: ['missing-cover.jpg'])),
+        throwsA(isA<FileSystemException>()),
       );
+      expect(adapter.requests, hasLength(1));
+    },
+  );
+
+  test(
+    'retry resumes an uploaded video without creating another product',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('listing-retry');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = await File(
+        '${directory.path}/movie.mp4',
+      ).writeAsBytes([1, 2, 3]);
+      final adapter = _ProductResponseAdapter()..failStatusOnce = true;
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+        ..httpClientAdapter = adapter;
+      final client = ApiClient(config: const AppConfig(), dio: dio);
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+      });
+      try {
+        await ApiListingRepository(
+          client,
+        ).createListing(_draft(videoPaths: [file.path]));
+        fail('Attachment failure was hidden');
+      } on ProductVideoAttachmentException catch (error) {
+        expect(error.product.id, 'product-1');
+        expect((await error.retry()).id, 'product-1');
+      }
+      expect(adapter.requests.map((r) => r.path), [
+        '/products',
+        '/videos',
+        '/videos/video-1',
+        '/videos/video-1',
+        '/videos/video-1/products/product-1',
+      ]);
     },
   );
 }
@@ -135,6 +176,7 @@ ListingDraft _draft({
 );
 
 class _ProductResponseAdapter implements HttpClientAdapter {
+  bool failStatusOnce = false;
   final List<RequestOptions> requests = [];
   RequestOptions? productRequest;
 
@@ -145,8 +187,13 @@ class _ProductResponseAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (options.path == '/videos/video-1' && failStatusOnce) {
+      failStatusOnce = false;
+      return ResponseBody.fromString('{}', 503);
+    }
     if (options.path == '/products') productRequest = options;
     final body = switch (options.path) {
+      '/images' => {'url': 'https://cdn.example.test/cover.jpg'},
       '/products' => _productResponse,
       '/videos' => {
         'id': 'video-1',

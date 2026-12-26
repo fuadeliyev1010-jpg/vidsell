@@ -10,6 +10,23 @@ import 'package:vidsell/models/enums/report_reason.dart';
 import 'package:vidsell/models/social/report_request.dart';
 
 void main() {
+  test('read and clear history never touch saved searches', () async {
+    final adapter = _EngagementResponseAdapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+      ..httpClientAdapter = adapter;
+    final client = ApiClient(config: const AppConfig(), dio: dio);
+    addTearDown(() {
+      client.dispose();
+      dio.close(force: true);
+    });
+    final repo = ApiEngagementRepository(client);
+    expect((await repo.fetchSearchHistory()).single.query, 'phone');
+    await repo.clearSearchHistory();
+    expect(adapter.requests.map((r) => (r.method, r.path)), [
+      ('GET', '/search/history'),
+      ('DELETE', '/search/history'),
+    ]);
+  });
   test(
     'loads resource IDs from signed-in favorites and followed stores',
     () async {
@@ -192,6 +209,11 @@ class _EngagementResponseAdapter implements HttpClientAdapter {
   ) async {
     requests.add(options);
     final body = switch (options.path) {
+      '/search/history' => {
+        'items': [
+          {'id': '1', 'query': 'phone'},
+        ],
+      },
       '/favorites' => {
         'items': [
           {

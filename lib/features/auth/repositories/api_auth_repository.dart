@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
@@ -55,13 +59,16 @@ class ApiAuthRepository implements AuthRepository {
           : session.user.phoneNumber,
     );
     final registeredSession = session.copyWith(user: user);
-    await _sessionStore.write(registeredSession);
+    await _sessionStore.mutate(() => _sessionStore.write(registeredSession));
     return registeredSession;
   }
 
   @override
-  Future<AuthSession> login(LoginRequest request) =>
-      _authenticate('/auth/login', request.toJson());
+  Future<AuthSession> login(LoginRequest request) async {
+    final session = await _authenticate('/auth/login', request.toJson());
+    await _sessionStore.mutate(() => _sessionStore.write(session));
+    return session;
+  }
 
   @override
   Future<void> requestPasswordReset(SendOtpRequest request) async {
@@ -78,10 +85,19 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {
-    try {
-      await _client.post('/auth/logout');
-    } finally {
+    final previous = await _sessionStore.mutate(() async {
+      final session = await _sessionStore.read();
       await _sessionStore.clear();
+      return session;
+    });
+    if (previous != null) unawaited(_revoke(previous));
+  }
+
+  Future<void> _revoke(AuthSession previous) async {
+    try {
+      await _client.revokeSession(previous);
+    } on ApiException {
+      debugPrint('Remote logout unavailable. Local session cleared.');
     }
   }
 
@@ -96,7 +112,6 @@ class ApiAuthRepository implements AuthRepository {
     final session = AuthSession.fromAuthResponse(
       AuthResponse.fromJson(data, mediaOrigin: _client.mediaOrigin),
     );
-    await _sessionStore.write(session);
     return session;
   }
 }

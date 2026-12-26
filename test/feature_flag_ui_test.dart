@@ -15,6 +15,34 @@ import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:vidsell/models/video/feed_item.dart';
 
 void main() {
+  testWidgets('FeatureFlags provider rebuilds widgets after flag changes', (
+    tester,
+  ) async {
+    final flags = FeatureFlags.forTesting();
+    addTearDown(flags.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<FeatureFlags>.value(
+        value: flags,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Text(
+              FeatureFlags.walletEnabledFor(context)
+                  ? 'Wallet visible'
+                  : 'Wallet hidden',
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Wallet hidden'), findsOneWidget);
+
+    flags.setForTesting(walletEnabled: true);
+    await tester.pump();
+
+    expect(find.text('Wallet visible'), findsOneWidget);
+  });
+
   testWidgets('VIP section follows the promotions feature flag', (
     tester,
   ) async {

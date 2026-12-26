@@ -49,7 +49,8 @@ Use `--dart-define=BACKEND_MODE=mock` to select mock mode. Do not put credential
 - `StoreApplicationRequest` accepts `name`, `category`, `categories`, `logoUrl`, `bannerUrl`, `description`, `city`, `address`, `contactEmail`, `phoneNumbers`, `shortNumber`, `open24Hours`, `workingHours`, `latitude`, and `longitude`. The schema requires `contactEmail`, `name`, and the `phoneNumbers` array (0–5 entries); categories allow 1–6 values. The UI still requires a category although the refreshed schema no longer marks `category` required.
 - `UpdateStoreRequest` also accepts `city`, `address`, `contactEmail`, `phoneNumbers` (1–5 entries), `shortNumber`, and `categories` (1–6 values). `slogan` remains absent from the application request, so it is sent in the follow-up `PUT /storefronts/me` together with the other editable details.
 - `StoreProfileResponse.store` references `StoreResponse`, so its public payload includes `city`, `address`, `contactEmail`, `phoneNumbers`, `shortNumber`, and `categories`. `StoreView` separately includes city/contact email/phone numbers/short number/categories but has no address field.
-- Product creation still submits hosted URLs in `imageUrls`; the new generic image endpoint is not wired into the product form.
+- Product creation uploads local covers through `POST /images` before submitting hosted URLs in `imageUrls`. After product creation, video retries reuse the product ID and resume processing when the video ID is known. Closing the form discards the retry state.
+- Search reads and clears recent queries through `/search/history`. The Save button writes to `/search/saved`. Confirm on staging that the server records submitted queries automatically.
 - Store application has no dedicated OTP/phone-verification operation. The cabinet user is already authenticated; do not repurpose `/auth/verify-otp`, which returns a password-reset token.
 
 ## Questions for the backend developer

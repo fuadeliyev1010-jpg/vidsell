@@ -17,7 +17,7 @@ class ApiAccountActionsRepository implements AccountActionsRepository {
       '/users/me/password',
       data: {'currentPassword': currentPassword, 'newPassword': newPassword},
     );
-    await _sessionStore.clear();
+    await _sessionStore.mutate(_sessionStore.clear);
   }
 
   @override
@@ -39,7 +39,7 @@ class ApiAccountActionsRepository implements AccountActionsRepository {
   @override
   Future<void> confirmPhoneChange({required String code}) async {
     await _client.post('/users/me/phone/confirm', data: {'code': code});
-    await _sessionStore.clear();
+    await _sessionStore.mutate(_sessionStore.clear);
   }
 
   @override
@@ -48,6 +48,6 @@ class ApiAccountActionsRepository implements AccountActionsRepository {
       '/users/me',
       data: {'currentPassword': currentPassword},
     );
-    await _sessionStore.clear();
+    await _sessionStore.mutate(_sessionStore.clear);
   }
 }
