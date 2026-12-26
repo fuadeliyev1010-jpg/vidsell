@@ -60,11 +60,6 @@ class ListingBasicInfoSection extends StatelessWidget {
         ListingTextField(
           controller: modelController,
           label: context.l10n.productModel,
-          trailing: const Icon(
-            Icons.chevron_right,
-            color: AppColor.tertiaryTextColor,
-            size: 20,
-          ),
         ),
       ],
     );

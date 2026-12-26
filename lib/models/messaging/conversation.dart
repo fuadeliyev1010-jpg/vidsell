@@ -1,3 +1,5 @@
+import '../../core/network/media_url.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../product/product_summary.dart';
 import '../user/user.dart';
 
@@ -26,22 +28,37 @@ class Conversation {
   String? get listingId => product?.id;
   String? get listingTitle => product?.title;
   String? get listingImage => product?.imageUrl;
-  String? get listingPrice =>
-      product == null ? null : '${product!.price} ${product!.currency}';
+  String? get listingPrice => product == null
+      ? null
+      : CurrencyFormatter.formatPrice(product!.price, product!.currency);
 
-  factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
+  factory Conversation.fromJson(
+    Map<String, dynamic> json, {
+    String? mediaOrigin,
+  }) => Conversation(
     id: '${json['id'] ?? ''}',
     otherUser: User.fromJson(
       json['otherUser'] is Map
-          ? Map<String, dynamic>.from(json['otherUser'] as Map)
+          ? {
+              ...Map<String, dynamic>.from(json['otherUser'] as Map),
+              if (mediaOrigin != null)
+                'avatarUrl': resolveMediaUrl(
+                  (json['otherUser'] as Map)['avatarUrl'] as String?,
+                  origin: mediaOrigin,
+                ),
+            }
           : const <String, dynamic>{},
+      mediaOrigin: mediaOrigin,
     ),
     product: json['product'] is Map
         ? ProductSummary.fromJson(
             Map<String, dynamic>.from(json['product'] as Map),
+            mediaOrigin: mediaOrigin,
           )
         : null,
-    lastMessage: '${json['lastMessage'] ?? ''}',
+    lastMessage: json['lastMessage'] is Map
+        ? '${(json['lastMessage'] as Map)['content'] ?? ''}'
+        : '${json['lastMessage'] ?? ''}',
     unreadCount: json['unreadCount'] is num
         ? (json['unreadCount'] as num).toInt()
         : 0,

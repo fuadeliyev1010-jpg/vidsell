@@ -1,3 +1,4 @@
+import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
 
 enum ListingCondition { newItem, used }
@@ -18,7 +19,7 @@ class ListingDraft {
     required this.city,
     required this.cityId,
     required this.condition,
-    required this.delivery,
+    this.delivery,
     required this.title,
     required this.description,
     required this.sellerName,
@@ -28,7 +29,7 @@ class ListingDraft {
     required this.imagePaths,
     required this.videoPaths,
     this.sellerType = SellerType.individual,
-    this.currency = 'AZN',
+    this.currency = fallbackCurrencyCode,
     this.videoCoverPaths = const [],
   });
 
@@ -43,7 +44,7 @@ class ListingDraft {
   final String cityId;
   final String currency;
   final ListingCondition condition;
-  final DeliveryOption delivery;
+  final DeliveryOption? delivery;
   final String title;
   final String description;
   final String sellerName;

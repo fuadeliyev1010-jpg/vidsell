@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -9,11 +10,11 @@ import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
-import 'package:vidsell/core/adapters/product_legacy_adapter.dart';
+import 'package:vidsell/core/utils/currency_formatter.dart';
+import 'package:vidsell/core/utils/video_url_resolver.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
-import 'package:vidsell/features/discover/models/product_listing.dart';
 import 'package:vidsell/features/discover/utils/video_slot_pool.dart';
-import 'package:vidsell/features/discover/utils/product_listing_localization.dart';
+import 'package:vidsell/features/discover/utils/product_localization.dart';
 import 'package:vidsell/features/discover/bloc/favorites_cubit.dart';
 import 'package:vidsell/features/discover/models/engagement_item.dart';
 import 'package:vidsell/features/home/widgets/product_details_sheet.dart';
@@ -22,53 +23,59 @@ import 'package:vidsell/l10n/app_localizations_extensions.dart';
 import 'package:vidsell/models/product/product.dart';
 
 class ProductCard extends StatefulWidget {
-  final Product? product;
-  final ProductListing? listing;
+  final Product product;
   final VoidCallback? onTap;
   final VoidCallback? onFavoriteToggle;
+  final bool showFavoriteButton;
   final Object? playbackGroup;
   final String? videoUrl;
+  final String? hlsUrl;
+  final String? rawUrl;
 
   const ProductCard({
     super.key,
-    this.product,
-    this.listing,
+    required this.product,
     this.onTap,
     this.onFavoriteToggle,
+    this.showFavoriteButton = true,
     this.playbackGroup,
     this.videoUrl,
-  }) : assert(product != null || listing != null);
+    this.hlsUrl,
+    this.rawUrl,
+  });
 
   @override
   State<ProductCard> createState() => _ProductCardState();
 }
 
 class _ProductCardState extends State<ProductCard> {
-  late bool _isFavorite =
-      widget.product?.isFavorite ?? widget.listing?.isFavorite ?? false;
+  late bool _isFavorite = widget.product.isFavorite;
   VideoPlayerController? _controller;
   bool _videoFailed = false;
   double _visibleFraction = 0;
 
-  Product get _product =>
-      widget.product ??
-      ProductLegacyAdapter.fromProductListing(widget.listing!);
+  Product get _product => widget.product;
 
-  String? get _videoUrl => widget.videoUrl ?? widget.listing?.videoUrl;
+  String? get _videoUrl =>
+      VideoUrlResolver.selectPlaybackUrl(
+        hlsUrl: widget.hlsUrl,
+        rawUrl: widget.rawUrl,
+      ) ??
+      widget.videoUrl;
 
-  String get _imagePath =>
-      widget.listing?.imagePath ??
-      (_product.imageUrls.isEmpty ? '' : _product.imageUrls.first);
+  String get _imagePath => _product.thumbnailUrl?.trim().isNotEmpty == true
+      ? _product.thumbnailUrl!.trim()
+      : _product.imageUrls.isEmpty
+      ? ''
+      : _product.imageUrls.first;
 
-  String get _price => widget.listing?.price ?? _formattedPrice(_product);
+  String get _price => _formattedPrice(_product);
 
   @override
   void didUpdateWidget(covariant ProductCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldIsFavorite =
-        oldWidget.product?.isFavorite ?? oldWidget.listing?.isFavorite ?? false;
-    final newIsFavorite =
-        widget.product?.isFavorite ?? widget.listing?.isFavorite ?? false;
+    final oldIsFavorite = oldWidget.product.isFavorite;
+    final newIsFavorite = widget.product.isFavorite;
     if (oldIsFavorite != newIsFavorite) {
       _isFavorite = newIsFavorite;
     }
@@ -84,7 +91,11 @@ class _ProductCardState extends State<ProductCard> {
   }
 
   static String? _videoUrlFor(ProductCard card) =>
-      card.videoUrl ?? card.listing?.videoUrl;
+      VideoUrlResolver.selectPlaybackUrl(
+        hlsUrl: card.hlsUrl,
+        rawUrl: card.rawUrl,
+      ) ??
+      card.videoUrl;
 
   @override
   void dispose() {
@@ -143,27 +154,33 @@ class _ProductCardState extends State<ProductCard> {
     if (videoUrl == null || videoUrl.isEmpty) return;
 
     final uri = Uri.tryParse(videoUrl);
-    if (uri == null) {
-      _videoFailed = true;
-      return;
-    }
     late final VideoPlayerController controller;
-    if (uri.hasScheme) {
-      if (uri.scheme == 'http' || uri.scheme == 'https') {
-        controller = VideoPlayerController.networkUrl(uri);
-      } else if (uri.scheme == 'file') {
-        controller = VideoPlayerController.file(File.fromUri(uri));
-      } else {
-        _videoFailed = true;
-        return;
-      }
+    if (videoUrl.startsWith('assets/')) {
+      controller = VideoPlayerController.asset(videoUrl);
+    } else if (videoUrl.startsWith('/')) {
+      controller = VideoPlayerController.file(File(videoUrl));
     } else {
-      controller = videoUrl.startsWith('/')
-          ? VideoPlayerController.file(File(videoUrl))
-          : VideoPlayerController.asset(videoUrl);
+      if (uri?.scheme == 'file') {
+        controller = VideoPlayerController.file(File.fromUri(uri!));
+      } else {
+        final networkUri = VideoUrlResolver.resolveNetworkUrl(videoUrl);
+        if (networkUri == null) {
+          _videoFailed = true;
+          return;
+        }
+        if (kDebugMode) debugPrint('ProductCard video URL: $networkUri');
+        controller = VideoPlayerController.networkUrl(networkUri);
+      }
     }
     _controller = controller;
+    controller.addListener(_onControllerChanged);
     unawaited(_loadVideo(controller));
+  }
+
+  void _onControllerChanged() {
+    final controller = _controller;
+    if (controller == null || !controller.value.hasError) return;
+    _showVideoError(controller);
   }
 
   Future<void> _loadVideo(VideoPlayerController controller) async {
@@ -174,16 +191,36 @@ class _ProductCardState extends State<ProductCard> {
       await controller.setVolume(0);
       await controller.play();
       if (mounted) setState(() {});
-    } catch (_) {
-      if (!mounted || controller != _controller) return;
-      setState(() => _videoFailed = true);
+    } catch (error) {
+      _showVideoError(controller, error: error);
     }
+  }
+
+  void _showVideoError(VideoPlayerController controller, {Object? error}) {
+    if (!mounted || controller != _controller || _videoFailed) return;
+    if (kDebugMode) {
+      debugPrint(
+        'ProductCard video error for $_videoUrl: '
+        '${controller.value.errorDescription}; caught: $error',
+      );
+    }
+    setState(() => _videoFailed = true);
   }
 
   void _disposeController() {
     final controller = _controller;
     _controller = null;
-    if (controller != null) unawaited(controller.dispose());
+    if (controller != null) {
+      controller.removeListener(_onControllerChanged);
+      unawaited(controller.dispose());
+    }
+  }
+
+  void _retryVideo() {
+    if (!_videoFailed) return;
+    _disposeController();
+    setState(() => _videoFailed = false);
+    _initializeVideo();
   }
 
   // ── Favourite helpers ──────────────────────────────────────────────────────
@@ -203,7 +240,7 @@ class _ProductCardState extends State<ProductCard> {
         listing: product,
         price: _price,
         title: product.title,
-        city: product.city ?? widget.listing?.location ?? 'İstanbul',
+        city: product.city ?? '',
         subCategory: product.subcategoryDisplay.isNotEmpty
             ? product.subcategoryDisplay
             : product.brand,
@@ -245,18 +282,16 @@ class _ProductCardState extends State<ProductCard> {
 
   @override
   Widget build(BuildContext context) {
-    final favoriteStore = context.watch<FavoritesCubit>();
+    final favoriteStore = widget.showFavoriteButton
+        ? context.watch<FavoritesCubit>()
+        : null;
     final product = _product;
-    final listingId = widget.product == null ? widget.listing?.id : product.id;
-    final isFavorite = listingId == null
+    final listingId = product.id;
+    final isFavorite = listingId.isEmpty
         ? _isFavorite
-        : favoriteStore.isFavorite(listingId);
-    final location =
-        widget.listing?.localizedLocation(context.l10n) ??
-        _localizedLocation(product.city ?? '', context.l10n);
-    final timeAgo =
-        widget.listing?.localizedTimeAgo(context.l10n) ??
-        _localizedTimeAgo(product, context.l10n);
+        : favoriteStore?.isFavorite(listingId) ?? _isFavorite;
+    final location = product.localizedLocation(context.l10n);
+    final timeAgo = _localizedTimeAgo(product, context.l10n);
 
     return GestureDetector(
       onTap: () => _openDetails(context),
@@ -309,31 +344,35 @@ class _ProductCardState extends State<ProductCard> {
               ),
 
               // ── Favourite button ─────────────────────────────────────────
-              Positioned(
-                right: 8.w,
-                top: 12.h,
-                child: InkWell(
-                  onTap: () {
-                    final nextValue = !isFavorite;
-                    if (listingId == null) {
-                      setState(() => _isFavorite = nextValue);
-                      widget.onFavoriteToggle?.call();
-                      return;
-                    }
-                    _toggleFavorite(favoriteStore, listingId, nextValue);
-                  },
-                  borderRadius: BorderRadius.circular(20.r),
-                  child: SvgPicture.asset(
-                    'assets/icons/red_like_icon.dart.svg',
-                    colorFilter: ColorFilter.mode(
-                      isFavorite ? Colors.red : AppColor.secondaryTextColor,
-                      BlendMode.srcIn,
+              if (widget.showFavoriteButton)
+                Positioned(
+                  right: 8.w,
+                  top: 12.h,
+                  child: InkWell(
+                    onTap: () {
+                      final nextValue = !isFavorite;
+                      if (listingId.isEmpty) {
+                        setState(() => _isFavorite = nextValue);
+                        widget.onFavoriteToggle?.call();
+                        return;
+                      }
+                      final store = favoriteStore;
+                      if (store != null) {
+                        _toggleFavorite(store, listingId, nextValue);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(20.r),
+                    child: SvgPicture.asset(
+                      'assets/icons/red_like_icon.dart.svg',
+                      colorFilter: ColorFilter.mode(
+                        isFavorite ? Colors.red : AppColor.secondaryTextColor,
+                        BlendMode.srcIn,
+                      ),
+                      width: 24.w,
+                      height: 24.h,
                     ),
-                    width: 24.w,
-                    height: 24.h,
                   ),
                 ),
-              ),
 
               // ── Bottom details ───────────────────────────────────────────
               Positioned(
@@ -353,6 +392,7 @@ class _ProductCardState extends State<ProductCard> {
                             color: AppColor.activeColor,
                             fontSize: 10.sp,
                             fontWeight: FontWeight.w600,
+                            fontFamilyFallback: const ['Roboto'],
                           ),
                         ),
                       ],
@@ -421,14 +461,29 @@ class _ProductCardState extends State<ProductCard> {
       );
     }
     if (controller != null && !_videoFailed) {
-      return const Stack(
+      return Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: Color(0xFF161A22)),
-          Center(
+          _buildPoster(),
+          const Center(
             child: CircularProgressIndicator(
               color: Colors.white70,
               strokeWidth: 2,
+            ),
+          ),
+        ],
+      );
+    }
+    if (_videoFailed) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildPoster(),
+          Center(
+            child: TextButton.icon(
+              onPressed: _retryVideo,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(context.l10n.retry),
             ),
           ),
         ],
@@ -438,12 +493,21 @@ class _ProductCardState extends State<ProductCard> {
   }
 
   Widget _buildPoster() {
-    const fallback = ColoredBox(color: Color(0xFF161A22));
+    const fallback = ColoredBox(
+      color: Color(0xFF161A22),
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: Colors.white38,
+          size: 32,
+        ),
+      ),
+    );
     final path = _imagePath.trim();
     if (path.isEmpty) return fallback;
     final uri = Uri.tryParse(path);
-    if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
-      return Image.network(
+    if (path.startsWith('assets/')) {
+      return Image.asset(
         path,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => fallback,
@@ -456,27 +520,27 @@ class _ProductCardState extends State<ProductCard> {
         errorBuilder: (_, _, _) => fallback,
       );
     }
-    return Image.asset(
-      path,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback,
-    );
+    if (uri?.scheme == 'file') {
+      return Image.file(
+        File.fromUri(uri!),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    final networkUri = VideoUrlResolver.resolveNetworkUrl(path);
+    if (networkUri != null) {
+      if (kDebugMode) debugPrint('ProductCard image URL: $networkUri');
+      return Image.network(
+        networkUri.toString(),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    return fallback;
   }
 
   String _formattedPrice(Product product) =>
-      '${product.price % 1 == 0 ? product.price.toInt() : product.price} '
-      '${product.currency}';
-
-  String _localizedLocation(String location, AppLocalizations l10n) =>
-      switch (location) {
-        'Bakı' => l10n.cityBaku,
-        'İstambul' || 'İstanbul' => l10n.cityIstanbul,
-        'Nərimanov' => l10n.districtNarimanov,
-        'Sahil' => l10n.districtSahil,
-        'Yasamal' => l10n.districtYasamal,
-        'Gənclik' => l10n.districtGanjlik,
-        _ => location,
-      };
+      CurrencyFormatter.formatPrice(product.price, product.currency);
 
   String _localizedTimeAgo(Product product, AppLocalizations l10n) {
     final updatedAt = product.updatedAt;

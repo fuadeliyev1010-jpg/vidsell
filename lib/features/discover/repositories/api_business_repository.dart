@@ -1,196 +1,227 @@
-import 'package:dio/dio.dart';
+import 'dart:io';
+
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/network/media_url.dart';
+import 'package:vidsell/core/utils/phone_validator.dart';
 import 'package:vidsell/core/network/page_response_parser.dart';
-import 'package:vidsell/features/discover/models/business_account.dart';
+import 'package:vidsell/models/common/page_response.dart';
+import 'package:vidsell/features/discover/models/category_item.dart';
+import 'package:vidsell/features/discover/models/store_draft.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
-import 'package:vidsell/models/store/store_application_request.dart';
 import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/store/my_store.dart';
 import 'package:vidsell/models/store/store.dart';
+import 'package:vidsell/models/store/public_store_profile.dart';
+import 'package:vidsell/models/store/store_application_request.dart';
+import 'package:vidsell/models/store/store_statistics.dart';
+import 'package:vidsell/models/store/update_store_request.dart';
+import 'package:vidsell/models/store/store_phone_number.dart';
 
 class ApiBusinessRepository implements BusinessRepository {
   ApiBusinessRepository(this._client);
 
   final ApiClient _client;
+  StoreDraft? _currentDraft;
+  bool _applicationSubmitted = false;
+  MyStore? _applicationStore;
 
   @override
-  BusinessAccount? currentBusiness;
+  StoreDraft? get currentDraft => _currentDraft;
 
   @override
-  DateTime? currentBusinessCreatedAt;
-
-  @override
-  Future<BusinessAccount> createBusiness(BusinessAccountDraft draft) async {
-    final application = StoreApplicationRequest(
-      name: draft.storeName,
-      category: draft.categoryNames.join(','),
-      description: draft.description,
-      phone: draft.mainPhone.isEmpty ? draft.phoneNumber : draft.mainPhone,
-      workingHours: '${draft.openingTime}-${draft.closingTime}',
-    );
-    final data = await _client.post(
-      '/business-accounts',
-      data: {
-        ...application.toJson(),
-        'phoneNumber': draft.phoneNumber,
-        'storeName': draft.storeName,
-        'slogan': draft.slogan,
-        'description': draft.description,
-        'categoryNames': draft.categoryNames,
-        'city': draft.city,
-        'address': draft.address,
-        'logoPath': draft.logoPath,
-        'bannerPath': draft.bannerPath,
-        'alwaysOpen': draft.alwaysOpen,
-        'openDays': draft.openDays,
-        'openingTime': draft.openingTime,
-        'closingTime': draft.closingTime,
-        'email': draft.email,
-        'mainPhone': draft.mainPhone,
-        'additionalPhones': draft.additionalPhones,
-        'shortNumber': draft.shortNumber,
-        'isActive': draft.isActive,
-      },
-    );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid business account response.');
-    }
-    final account = BusinessAccount.fromJson({
-      ...data,
-      'storeName': data['storeName'] ?? draft.storeName,
-      'phoneNumber': data['phoneNumber'] ?? draft.phoneNumber,
-    });
-    currentBusiness = account;
-    currentBusinessCreatedAt = DateTime.now();
-    return account;
+  void saveDraft(StoreDraft draft) {
+    _currentDraft = draft;
   }
 
   @override
-  Future<BusinessAccount> updateBusiness(
-    String businessId,
-    BusinessAccountDraft draft, {
-    String? password,
-  }) async {
-    final application = StoreApplicationRequest(
-      name: draft.storeName,
-      category: draft.categoryNames.join(','),
-      description: draft.description,
-      phone: draft.mainPhone.isEmpty ? draft.phoneNumber : draft.mainPhone,
-      workingHours: '${draft.openingTime}-${draft.closingTime}',
-    );
-    final payload = <String, dynamic>{
-      ...application.toJson(),
-      'phoneNumber': draft.phoneNumber,
-      'storeName': draft.storeName,
-      'slogan': draft.slogan,
-      'description': draft.description,
-      'categoryNames': draft.categoryNames,
-      'logoPath': draft.logoPath,
-      'bannerPath': draft.bannerPath,
-      'city': draft.city,
-      'address': draft.address,
-      'alwaysOpen': draft.alwaysOpen,
-      'openDays': draft.openDays,
-      'openingTime': draft.openingTime,
-      'closingTime': draft.closingTime,
-      'email': draft.email,
-      'mainPhone': draft.mainPhone,
-      'additionalPhones': draft.additionalPhones,
-      'shortNumber': draft.shortNumber,
-      'isActive': draft.isActive,
-    };
-    if (password != null && password.isNotEmpty) payload['password'] = password;
-
-    final data = await _client.patch(
-      '/business-accounts/$businessId',
-      data: payload,
-    );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid business account response.');
+  Future<MyStore> createStoreApplication(StoreDraft draft) async {
+    saveDraft(draft);
+    if (!_applicationSubmitted) {
+      final data = await _client.post(
+        '/storefronts/me/application',
+        data: StoreApplicationRequest(
+          name: draft.storeName.trim(),
+          category: _categoryCode(draft.categoryNames.firstOrNull ?? ''),
+          logoUrl: _remoteUrl(draft.logoPath),
+          bannerUrl: _remoteUrl(draft.bannerPath),
+          description: draft.description.trim(),
+          city: draft.city.trim(),
+          address: draft.address.trim(),
+          legalTitle: _optional(draft.legalTitle),
+          contactEmail: draft.email.trim(),
+          phoneNumbers: _phoneNumbers(draft),
+          shortNumber: _optional(draft.shortNumber),
+          categories: _categoryCodes(draft.categoryNames),
+          open24Hours: draft.alwaysOpen,
+          latitude: draft.latitude,
+          longitude: draft.longitude,
+          workingHours: draft.alwaysOpen
+              ? const []
+              : [
+                  for (final day in draft.openDays)
+                    StoreWorkingHour(
+                      day: day,
+                      opens: draft.openingTime,
+                      closes: draft.closingTime,
+                    ),
+                ],
+        ).toJson(),
+      );
+      _applicationStore = await _myStoreFromMutationResponse(data);
+      _applicationSubmitted = true;
     }
-    final account = BusinessAccount.fromJson({
-      ...data,
-      'id': data['id'] ?? businessId,
-      'storeName': data['storeName'] ?? draft.storeName,
-      'phoneNumber': data['phoneNumber'] ?? draft.phoneNumber,
-    });
-    currentBusiness = account;
-    return account;
-  }
 
-  @override
-  Future<void> deleteBusiness(String businessId) async {
-    await _client.delete('/business-accounts/$businessId');
-    if (currentBusiness?.id == businessId) {
-      currentBusiness = null;
-      currentBusinessCreatedAt = null;
+    try {
+      final store = await _updateApplicationDetails(draft);
+      _keepOnlyLocalTitle(draft);
+      return store;
+    } on ApiException catch (error) {
+      throw StoreApplicationDetailsUpdateException(_applicationStore!, error);
     }
   }
 
   @override
-  Future<BusinessAccount> fetchBusiness(String businessId) async {
-    final data = await _client.get('/business-accounts/$businessId');
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid business account response.');
-    }
-    return BusinessAccount.fromJson(data);
-  }
-
-  @override
-  Future<BusinessVerification> submitVerification(
-    String businessId, {
-    required String documentPath,
-  }) async {
-    final data = await _client.postMultipart(
-      '/business-accounts/$businessId/verification',
-      data: FormData.fromMap({
-        'document': await MultipartFile.fromFile(documentPath),
-      }),
+  Future<MyStore> updateMyStore(StoreDraft draft) async {
+    saveDraft(draft);
+    final request = UpdateStoreRequest(
+      name: draft.storeName.trim(),
+      category: draft.categoryNames.isEmpty
+          ? null
+          : _categoryCode(draft.categoryNames.first),
+      categories: _categoryCodes(draft.categoryNames),
+      slogan: draft.slogan.trim(),
+      description: draft.description.trim(),
+      logoUrl: _remoteUrl(draft.logoPath),
+      bannerUrl: _remoteUrl(draft.bannerPath),
+      city: draft.city.trim(),
+      address: draft.address.trim(),
+      legalTitle: _optional(draft.legalTitle),
+      contactEmail: draft.email.trim(),
+      phoneNumbers: _phoneNumbers(draft),
+      shortNumber: _optional(draft.shortNumber),
+      open24Hours: draft.alwaysOpen,
+      workingHours: [
+        if (!draft.alwaysOpen)
+          for (final day in draft.openDays)
+            StoreWorkingHour(
+              day: day,
+              opens: draft.openingTime,
+              closes: draft.closingTime,
+            ),
+      ],
+      latitude: draft.latitude,
+      longitude: draft.longitude,
     );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid verification response.');
-    }
-    return BusinessVerification.fromJson(data);
+    final data = await _client.put('/storefronts/me', data: request.toJson());
+    final store = await _myStoreFromMutationResponse(data);
+    _keepOnlyLocalTitle(draft);
+    return store;
   }
 
-  @override
-  Future<List<BusinessListing>> fetchBusinessListings(String businessId) async {
-    final data = await _client.get('/business-accounts/$businessId/listings');
-    return parsePage(data, BusinessListing.fromJson).items;
-  }
-
-  @override
-  Future<BusinessAnalytics> fetchAnalytics(
-    String businessId, {
-    String period = '7d',
-  }) async {
-    final data = await _client.get(
-      '/business-accounts/$businessId/analytics',
-      queryParameters: {'period': period},
+  Future<MyStore> _updateApplicationDetails(StoreDraft draft) async {
+    final request = UpdateStoreRequest(
+      name: draft.storeName.trim(),
+      category: draft.categoryNames.isEmpty
+          ? null
+          : _categoryCode(draft.categoryNames.first),
+      categories: _categoryCodes(draft.categoryNames),
+      slogan: draft.slogan.trim(),
+      description: draft.description.trim(),
+      logoUrl: _remoteUrl(draft.logoPath),
+      bannerUrl: _remoteUrl(draft.bannerPath),
+      city: draft.city.trim(),
+      address: draft.address.trim(),
+      legalTitle: _optional(draft.legalTitle),
+      contactEmail: draft.email.trim(),
+      phoneNumbers: _phoneNumbers(draft),
+      shortNumber: _optional(draft.shortNumber),
+      open24Hours: draft.alwaysOpen,
+      workingHours: [
+        if (!draft.alwaysOpen)
+          for (final day in draft.openDays)
+            StoreWorkingHour(
+              day: day,
+              opens: draft.openingTime,
+              closes: draft.closingTime,
+            ),
+      ],
+      latitude: draft.latitude,
+      longitude: draft.longitude,
     );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid business analytics response.');
-    }
-    return BusinessAnalytics.fromJson(data);
+    final data = await _client.put('/storefronts/me', data: request.toJson());
+    return _myStoreFromMutationResponse(data);
   }
+
+  @override
+  Future<MyStore> deactivateMyStore() =>
+      _updateStatus('/storefronts/me/deactivate');
+
+  @override
+  Future<MyStore> reactivateMyStore() =>
+      _updateStatus('/storefronts/me/reactivate');
+
+  Future<MyStore> _updateStatus(String path) async {
+    final data = await _client.post(path);
+    return _myStoreFromMutationResponse(data);
+  }
+
+  Future<MyStore> _myStoreFromMutationResponse(Object? data) async {
+    if (data is Map<String, dynamic>) {
+      return MyStore.fromJson(data, mediaOrigin: _client.mediaOrigin);
+    }
+    if (data != null && data != '') {
+      throw StateError('Invalid store response.');
+    }
+    final store = await fetchMyStore();
+    if (store == null) {
+      throw StateError('Store mutation succeeded but no store was returned.');
+    }
+    return store;
+  }
+
+  @override
+  Future<void> deleteMyStore() =>
+      throw UnsupportedError('Store deletion is not supported by the API.');
 
   @override
   Future<MyStore?> fetchMyStore() async {
-    final data = await _client.get('/storefronts/me');
-    if (data == null) return null;
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid store response.');
+    try {
+      final data = await _client.get('/storefronts/me');
+      if (data == null) return null;
+      if (data is! Map<String, dynamic>) {
+        throw StateError('Invalid store response.');
+      }
+      return MyStore.fromJson(data, mediaOrigin: _client.mediaOrigin);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
     }
-    return MyStore.fromJson(data);
   }
 
   @override
-  Future<Store> fetchPublicStore(String sellerId) async {
-    final data = await _client.get('/storefronts/$sellerId');
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid store response.');
+  Future<PublicStoreProfile?> fetchPublicStore(String sellerId) async {
+    try {
+      final data = await _client.get('/storefronts/$sellerId');
+      if (data is! Map<String, dynamic>) {
+        throw StateError('Invalid store response.');
+      }
+      return PublicStoreProfile.fromJson(
+        data,
+        mediaOrigin: _client.mediaOrigin,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 404 && error.code == 'STORE_NOT_FOUND') {
+        return null;
+      }
+      rethrow;
     }
-    return Store.fromJson(data);
+  }
+
+  @override
+  Future<List<Store>> fetchPublicStores() async {
+    // TODO(api): OpenAPI has no public storefront directory endpoint.
+    throw UnsupportedError('Public storefront listing is not available.');
   }
 
   @override
@@ -202,18 +233,124 @@ class ApiBusinessRepository implements BusinessRepository {
       '/storefronts/$sellerId/products',
       queryParameters: {'page': page},
     );
-    return parsePage(data, Product.fromJson).items;
+    return parsePage(
+      data,
+      (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
+    ).items;
   }
 
   @override
-  Future<MyStore> fetchMyStoreStatistics(MyStore store) async {
-    final data = await _client.get('/storefronts/me/statistics');
+  Future<PageResponse<Product>> fetchPublicStoreProductPage(
+    String sellerId, {
+    int page = 1,
+    int size = 20,
+  }) async {
+    final data = await _client.get(
+      '/storefronts/$sellerId/products',
+      queryParameters: {'page': page, 'size': size},
+    );
+    return parsePage(
+      data,
+      (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
+      requestedPage: page,
+    );
+  }
+
+  @override
+  Future<StoreStatistics> fetchMyStoreStatistics({String range = '7d'}) async {
+    final data = await _client.get(
+      '/storefronts/me/statistics',
+      queryParameters: {'range': range},
+    );
     if (data is! Map<String, dynamic>) {
       throw StateError('Invalid store statistics response.');
     }
-    final statsData = data['stats'] is Map
-        ? Map<String, dynamic>.from(data['stats'] as Map)
-        : data;
-    return MyStore.fromJson({...store.toJson(), 'stats': statsData});
+    return StoreStatistics.fromJson(data);
+  }
+
+  String _categoryCode(String categoryName) {
+    final categoryId = CategoryItem.categories
+        .where(
+          (category) =>
+              category.label == categoryName || category.id == categoryName,
+        )
+        .map((category) => category.id)
+        .firstOrNull;
+    return switch (categoryId ?? categoryName.toUpperCase()) {
+      'electronics' || 'ELECTRONICS' => 'ELECTRONICS',
+      'vehicles' || 'TRANSPORT' => 'TRANSPORT',
+      'real-estate' || 'REAL_ESTATE' => 'REAL_ESTATE',
+      'home-appliances' || 'HOME_APPLIANCES' => 'HOME_APPLIANCES',
+      'special-occasion-clothing' || 'SPECIAL_OCCASION' => 'SPECIAL_OCCASION',
+      'cosmetics' || 'COSMETICS' => 'COSMETICS',
+      _ => throw ArgumentError.value(categoryName, 'categoryName'),
+    };
+  }
+
+  List<String> _categoryCodes(List<String> categoryNames) =>
+      categoryNames.map(_categoryCode).toSet().toList(growable: false);
+
+  List<StorePhoneNumber> _phoneNumbers(StoreDraft draft) {
+    final numbers = [
+      if (draft.mainPhone.trim().isNotEmpty) draft.mainPhone.trim(),
+      ...draft.additionalPhones
+          .map((phone) => phone.trim())
+          .where((phone) => phone.isNotEmpty),
+    ];
+    return numbers
+        .map((number) {
+          final country = PhoneValidator.detect(number);
+          if (country == null) {
+            throw ArgumentError.value(number, 'phoneNumber');
+          }
+          return StorePhoneNumber(
+            countryCode: country.dialCode,
+            phoneNumber: PhoneValidator.national(country, number)!,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  String? _optional(String value) {
+    final text = value.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  String? _remoteUrl(String? value) {
+    final text = value?.trim();
+    if (text == null || text.isEmpty) return null;
+    final uri = Uri.tryParse(text);
+    if (RegExp(r'^[A-Za-z]:[\\/]').hasMatch(text) ||
+        (uri?.hasScheme == true &&
+            uri?.scheme != 'http' &&
+            uri?.scheme != 'https') ||
+        RegExp(
+          r'^/(?:private|tmp|var|data|storage|Users|home)/',
+        ).hasMatch(text)) {
+      return null;
+    }
+    if (uri != null &&
+        uri.hasAuthority &&
+        uri.host.isNotEmpty &&
+        (uri.scheme == 'http' || uri.scheme == 'https')) {
+      return text;
+    }
+    if (File(text).existsSync()) return null;
+    final resolved = resolveMediaUrl(text, origin: _client.mediaOrigin);
+    final resolvedUri = resolved == null ? null : Uri.tryParse(resolved);
+    if (resolvedUri == null ||
+        !resolvedUri.hasAuthority ||
+        resolvedUri.host.isEmpty ||
+        (resolvedUri.scheme != 'http' && resolvedUri.scheme != 'https')) {
+      return null;
+    }
+    return resolved;
+  }
+
+  void _keepOnlyLocalTitle(StoreDraft draft) {
+    _currentDraft = StoreDraft(
+      phoneNumber: draft.phoneNumber,
+      storeTitle: draft.storeTitle,
+    );
   }
 }

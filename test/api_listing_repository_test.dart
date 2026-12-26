@@ -6,31 +6,32 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/network/api_client.dart';
-import 'package:vidsell/features/new_listing/models/listing.dart';
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/api_listing_repository.dart';
+import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
+import 'package:vidsell/models/enums/product_status.dart';
 
 void main() {
   test(
-    'create sends relationship IDs, media metadata, and contact separately',
+    'create sends only ProductRequest fields and tags documented video',
     () async {
       final tempDirectory = await Directory.systemTemp.createTemp(
-        'vidsell-listing-upload-',
+        'vidsell-product-create-',
       );
       addTearDown(() => tempDirectory.delete(recursive: true));
-      final imagePath =
-          '${tempDirectory.path}${Platform.pathSeparator}photo.jpg';
       final videoPath =
           '${tempDirectory.path}${Platform.pathSeparator}video.mp4';
-      await File(imagePath).writeAsBytes([1, 2, 3]);
-      await File(videoPath).writeAsBytes([4, 5, 6]);
+      await File(videoPath).writeAsBytes([1, 2, 3]);
+      await File(
+        '${tempDirectory.path}${Platform.pathSeparator}cover.jpg',
+      ).writeAsBytes([4, 5, 6]);
 
-      final adapter = _ListingResponseAdapter();
-      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'));
+      final adapter = _ProductResponseAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
       dio.httpClientAdapter = adapter;
       final apiClient = ApiClient(
         config: const AppConfig(
-          apiBaseUrl: 'https://api.example.test',
+          apiBaseUrl: 'https://api.example.test/api',
           useMockBackend: false,
         ),
         dio: dio,
@@ -40,94 +41,121 @@ void main() {
         dio.close(force: true);
       });
 
-      final created = await ApiListingRepository(apiClient).createListing(
-        ListingDraft(
-          categoryId: 'category-1',
-          categoryName: 'Electronics',
-          subcategoryId: 'subcategory-1',
-          subcategoryName: 'Phones',
-          brand: 'Brand',
-          model: 'Model',
-          price: 250,
-          city: 'Baku',
-          cityId: 'city-1',
-          condition: ListingCondition.used,
-          delivery: DeliveryOption.free,
-          title: 'Phone',
-          description: 'Description',
-          sellerName: 'Contact name',
-          email: 'contact@example.test',
-          phone: '+994000000000',
-          contactMethod: 'callsOnly',
-          imagePaths: [imagePath],
+      final product = await ApiListingRepository(apiClient).createListing(
+        _draft(
           videoPaths: [videoPath],
+          imagePaths: [
+            '${tempDirectory.path}${Platform.pathSeparator}cover.jpg',
+          ],
         ),
       );
 
-      final payload = adapter.listingRequest!.data as Map<String, dynamic>;
-      expect(created.id, 'created-1');
-      expect(created.status, ListingStatus.pendingModeration);
-      expect(adapter.mediaUploadCount, 2);
-      expect(payload['categoryId'], 'category-1');
-      expect(payload['subcategoryId'], 'subcategory-1');
-      expect(payload['cityId'], 'city-1');
-      expect(payload['cityName'], 'Baku');
-      expect(payload['media'], [
-        {
-          'url': 'https://cdn.example.test/upload-1.jpg',
-          'type': 'image',
-          'sortOrder': 0,
-        },
-        {
-          'url': 'https://cdn.example.test/upload-2.mp4',
-          'type': 'video',
-          'sortOrder': 1,
-        },
-      ]);
-      expect(payload['contact'], {
-        'name': 'Contact name',
-        'email': 'contact@example.test',
-        'phone': '+994000000000',
+      expect(product.id, 'product-1');
+      expect(product.status, ProductStatus.underReview);
+      expect(adapter.productRequest!.data, {
+        'title': 'Phone',
+        'description': 'Description',
+        'price': 250,
+        'currency': 'TRY',
+        'category': 'ELECTRONICS',
+        'subcategory': 'PHONES',
+        'brand': 'Brand',
+        'modelName': 'Model',
+        'city': 'Baku',
+        'condition': 'USED',
+        'imageUrls': ['https://cdn.example.test/cover.jpg'],
       });
-      expect(payload['contactMethod'], 'callsOnly');
-      expect(payload.containsKey('sellerId'), isFalse);
-      expect(payload.containsKey('sellerName'), isFalse);
-      expect(payload.containsKey('sellerEmail'), isFalse);
-      expect(payload.containsKey('sellerPhone'), isFalse);
+      expect(adapter.requests.map((request) => request.path), [
+        '/images',
+        '/products',
+        '/videos',
+        '/videos/video-1',
+        '/videos/video-1/products/product-1',
+      ]);
+      expect(
+        adapter.requests.any((request) => request.path == '/media/upload'),
+        isFalse,
+      );
     },
   );
 
-  test('create rejects listings without photos or videos', () async {
-    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'));
-    final apiClient = ApiClient(
-      config: const AppConfig(
-        apiBaseUrl: 'https://api.example.test',
-        useMockBackend: false,
-      ),
-      dio: dio,
-    );
-    addTearDown(() {
-      apiClient.dispose();
-      dio.close(force: true);
-    });
-
-    expect(
-      () => ApiListingRepository(apiClient).createListing(_draftWithoutMedia),
-      throwsA(
-        isA<StateError>().having(
-          (error) => error.message,
-          'message',
-          'missing_media',
+  test(
+    'API permits no media and reports a missing local file before publishing',
+    () async {
+      final adapter = _ProductResponseAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test/api'));
+      dio.httpClientAdapter = adapter;
+      final apiClient = ApiClient(
+        config: const AppConfig(
+          apiBaseUrl: 'https://api.example.test/api',
+          useMockBackend: false,
         ),
-      ),
-    );
-  });
+        dio: dio,
+      );
+      addTearDown(() {
+        apiClient.dispose();
+        dio.close(force: true);
+      });
+      final repository = ApiListingRepository(apiClient);
+
+      final product = await repository.createListing(_draft());
+
+      expect(product.status, ProductStatus.underReview);
+      expect(
+        adapter.productRequest!.data,
+        containsPair('imageUrls', <String>[]),
+      );
+      await expectLater(
+        repository.createListing(_draft(imagePaths: ['missing-cover.jpg'])),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(adapter.requests, hasLength(1));
+    },
+  );
+
+  test(
+    'retry resumes an uploaded video without creating another product',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('listing-retry');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = await File(
+        '${directory.path}/movie.mp4',
+      ).writeAsBytes([1, 2, 3]);
+      final adapter = _ProductResponseAdapter()..failStatusOnce = true;
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+        ..httpClientAdapter = adapter;
+      final client = ApiClient(config: const AppConfig(), dio: dio);
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+      });
+      try {
+        await ApiListingRepository(
+          client,
+        ).createListing(_draft(videoPaths: [file.path]));
+        fail('Attachment failure was hidden');
+      } on ProductVideoAttachmentException catch (error) {
+        expect(error.product.id, 'product-1');
+        expect((await error.retry()).id, 'product-1');
+      }
+      expect(adapter.requests.map((r) => r.path), [
+        '/products',
+        '/videos',
+        '/videos/video-1',
+        '/videos/video-1',
+        '/videos/video-1/products/product-1',
+      ]);
+    },
+  );
 }
 
-const _draftWithoutMedia = ListingDraft(
-  categoryId: 'category-1',
+ListingDraft _draft({
+  List<String> imagePaths = const [],
+  List<String> videoPaths = const [],
+}) => ListingDraft(
+  categoryId: 'electronics',
   categoryName: 'Electronics',
-  subcategoryId: 'subcategory-1',
+  subcategoryId: 'PHONES',
   subcategoryName: 'Phones',
   brand: 'Brand',
   model: 'Model',
@@ -142,13 +170,15 @@ const _draftWithoutMedia = ListingDraft(
   email: 'contact@example.test',
   phone: '+994000000000',
   contactMethod: 'callsOnly',
-  imagePaths: [],
-  videoPaths: [],
+  imagePaths: imagePaths,
+  videoPaths: videoPaths,
+  videoCoverPaths: imagePaths,
 );
 
-class _ListingResponseAdapter implements HttpClientAdapter {
-  RequestOptions? listingRequest;
-  int mediaUploadCount = 0;
+class _ProductResponseAdapter implements HttpClientAdapter {
+  bool failStatusOnce = false;
+  final List<RequestOptions> requests = [];
+  RequestOptions? productRequest;
 
   @override
   Future<ResponseBody> fetch(
@@ -156,23 +186,37 @@ class _ListingResponseAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    if (options.path.endsWith('/media/upload')) {
-      mediaUploadCount++;
-      final url = mediaUploadCount == 1
-          ? 'https://cdn.example.test/upload-1.jpg'
-          : 'https://cdn.example.test/upload-2.mp4';
-      return ResponseBody.fromString(
-        jsonEncode({'url': url}),
-        201,
-        headers: {
-          Headers.contentTypeHeader: [Headers.jsonContentType],
-        },
-      );
+    requests.add(options);
+    if (options.path == '/videos/video-1' && failStatusOnce) {
+      failStatusOnce = false;
+      return ResponseBody.fromString('{}', 503);
     }
-    listingRequest = options;
+    if (options.path == '/products') productRequest = options;
+    final body = switch (options.path) {
+      '/images' => {'url': 'https://cdn.example.test/cover.jpg'},
+      '/products' => _productResponse,
+      '/videos' => {
+        'id': 'video-1',
+        'ownerId': 'seller-1',
+        'status': 'PROCESSING',
+      },
+      '/videos/video-1' => {
+        'id': 'video-1',
+        'ownerId': 'seller-1',
+        'status': 'PROCESSED',
+        'hlsUrl': 'https://cdn.example.test/video.m3u8',
+      },
+      '/videos/video-1/products/product-1' => {
+        'id': 'video-1',
+        'ownerId': 'seller-1',
+        'status': 'PROCESSED',
+        'productIds': ['product-1'],
+      },
+      _ => <String, dynamic>{},
+    };
     return ResponseBody.fromString(
-      jsonEncode({'id': 'created-1', 'status': 'pending_moderation'}),
-      201,
+      jsonEncode(body),
+      options.path == '/products' || options.path == '/videos' ? 201 : 200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
@@ -182,3 +226,27 @@ class _ListingResponseAdapter implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 }
+
+const _productResponse = {
+  'id': 'product-1',
+  'sellerId': 'seller-1',
+  'sellerFullName': 'Seller',
+  'sellerAvatarUrl': null,
+  'title': 'Phone',
+  'description': 'Description',
+  'price': 250,
+  'currency': 'TRY',
+  'category': 'ELECTRONICS',
+  'subcategory': 'PHONES',
+  'brand': 'Brand',
+  'modelName': 'Model',
+  'city': 'Baku',
+  'condition': 'USED',
+  'viewCount': 0,
+  'status': 'UNDER_REVIEW',
+  'promotionType': 'NONE',
+  'promotionEndsAt': null,
+  'imageUrls': '[]',
+  'createdAt': '2026-06-27T12:00:00Z',
+  'updatedAt': '2026-06-27T12:00:00Z',
+};

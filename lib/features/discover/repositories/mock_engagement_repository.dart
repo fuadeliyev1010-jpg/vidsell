@@ -1,3 +1,4 @@
+import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/features/discover/models/engagement_item.dart';
 import 'package:vidsell/features/discover/models/saved_search.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
@@ -5,6 +6,8 @@ import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/models/common/page_response.dart';
 import 'package:vidsell/models/social/comment.dart';
 import 'package:vidsell/models/social/favorite.dart';
+import 'package:vidsell/models/social/favorite_summary.dart';
+import 'package:vidsell/models/social/blocked_user.dart';
 import 'package:vidsell/models/social/like.dart';
 import 'package:vidsell/models/social/report_request.dart';
 import 'package:vidsell/models/social/review.dart';
@@ -22,9 +25,11 @@ class MockEngagementRepository implements EngagementRepository {
   final Map<String, Map<String, EngagementItem>> _favoritesByUser = {};
   final Map<String, Map<String, EngagementItem>> _followingByUser = {};
   final Map<String, List<SavedSearch>> _savedSearchesByUser = {};
+  final Map<String, List<SavedSearch>> _historyByUser = {};
   final Map<String, LikeResponse> _videoLikes = {};
   final Map<String, List<Comment>> _videoComments = {};
   final Map<String, List<Review>> _productReviews = {};
+  final Set<String> _blockedUserIds = {};
 
   @override
   Future<List<Favorite>> fetchFavoriteModels() async {
@@ -49,6 +54,16 @@ class MockEngagementRepository implements EngagementRepository {
   }
 
   @override
+  Future<FavoriteSummary> fetchFavoriteSummary() async {
+    final userId = await _userScope;
+    return FavoriteSummary(
+      listings: _favoritesByUser[userId]?.length ?? 0,
+      searches: _savedSearchesByUser[userId]?.length ?? 0,
+      stores: _followingByUser[userId]?.length ?? 0,
+    );
+  }
+
+  @override
   Future<LikeResponse> setVideoLike({
     required String videoId,
     required bool liked,
@@ -61,6 +76,22 @@ class MockEngagementRepository implements EngagementRepository {
     );
     _videoLikes[videoId] = response;
     return response;
+  }
+
+  @override
+  Future<VideoLikePage> fetchVideoLikes(String videoId, {int page = 1}) async {
+    final count = _videoLikes[videoId]?.likeCount ?? 0;
+    return VideoLikePage(
+      likeCount: count,
+      page: PageResponse(
+        items: const [],
+        page: page,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+        last: true,
+      ),
+    );
   }
 
   @override
@@ -97,10 +128,8 @@ class MockEngagementRepository implements EngagementRepository {
   }
 
   @override
-  Future<void> deleteVideoComment(String commentId) async {
-    for (final comments in _videoComments.values) {
-      comments.removeWhere((comment) => comment.id == commentId);
-    }
+  Future<void> deleteVideoComment(String videoId, String commentId) async {
+    _videoComments[videoId]?.removeWhere((comment) => comment.id == commentId);
   }
 
   @override
@@ -144,47 +173,47 @@ class MockEngagementRepository implements EngagementRepository {
     required ReportRequest request,
   }) async {}
 
-  static const Map<String, EngagementItem> _knownListingMeta = {
+  static final Map<String, EngagementItem> _knownListingMeta = {
     'listing-1': EngagementItem(
       id: 'listing-1',
       title: 'Smartfon Apple iPhone 17 Pro 256GB Cosmic Orange MG7L4LL/A',
       imageUrl: 'assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif',
-      subtitle: '2890.24 ₼',
+      subtitle: CurrencyFormatter.formatPrice(2890.24, 'AZN'),
       categoryId: 'electronics',
     ),
     'listing-2': EngagementItem(
       id: 'listing-2',
       title: 'Samsung Galaxy S24 Ultra 512GB',
       imageUrl: 'assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif',
-      subtitle: '1749.00 ₼',
+      subtitle: CurrencyFormatter.formatPrice(1749, 'AZN', decimalDigits: 2),
       categoryId: 'electronics',
     ),
     'listing-3': EngagementItem(
       id: 'listing-3',
       title: 'Sony WH-1000XM5 simsiz qulaqlıq',
       imageUrl: 'assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif',
-      subtitle: '420.00 ₼',
+      subtitle: CurrencyFormatter.formatPrice(420, 'AZN', decimalDigits: 2),
       categoryId: 'electronics',
     ),
     'listing-4': EngagementItem(
       id: 'listing-4',
       title: 'Apple MacBook Air M2',
       imageUrl: 'assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif',
-      subtitle: '899.00 ₼',
+      subtitle: CurrencyFormatter.formatPrice(899, 'AZN', decimalDigits: 2),
       categoryId: 'electronics',
     ),
     'listing-5': EngagementItem(
       id: 'listing-5',
       title: 'PlayStation 5 Slim',
       imageUrl: 'assets/images/e67668b0c9a2fc774625fba8ecf0c43e8360420b.gif',
-      subtitle: '1250.00 ₼',
+      subtitle: CurrencyFormatter.formatPrice(1250, 'AZN', decimalDigits: 2),
       categoryId: 'electronics',
     ),
     'listing-6': EngagementItem(
       id: 'listing-6',
       title: 'Google Pixel 9 Pro',
       imageUrl: 'https://cdn.example.com/listings/6.jpg',
-      subtitle: '649.00 ₼',
+      subtitle: CurrencyFormatter.formatPrice(649, 'AZN', decimalDigits: 2),
       categoryId: 'electronics',
     ),
   };
@@ -249,8 +278,32 @@ class MockEngagementRepository implements EngagementRepository {
   }
 
   @override
+  Future<void> recordStoreCall(String storeId) async {}
+
+  @override
   Future<void> clearFollowedStores() async =>
       _followingByUser.remove(await _userScope);
+
+  @override
+  Future<List<SavedSearch>> fetchSearchHistory({String? submittedQuery}) async {
+    final history = _historyByUser.putIfAbsent(await _userScope, () => []);
+    if (submittedQuery != null) {
+      history.removeWhere((entry) => entry.query == submittedQuery);
+      history.insert(
+        0,
+        SavedSearch(
+          id: submittedQuery,
+          query: submittedQuery,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    return List.unmodifiable(history);
+  }
+
+  @override
+  Future<void> clearSearchHistory() async =>
+      _historyByUser.remove(await _userScope);
 
   @override
   Future<List<SavedSearch>> fetchSavedSearches() async =>
@@ -296,5 +349,24 @@ class MockEngagementRepository implements EngagementRepository {
   }) async {}
 
   @override
-  Future<void> blockUser(String userId) async {}
+  Future<void> blockUser(String userId) async {
+    _blockedUserIds.add(userId);
+  }
+
+  @override
+  Future<void> unblockUser(String userId) async {
+    _blockedUserIds.remove(userId);
+  }
+
+  @override
+  Future<List<BlockedUser>> fetchBlockedUsers({int page = 1}) async =>
+      _blockedUserIds
+          .map((id) => BlockedUser(id: id, fullName: id))
+          .toList(growable: false);
+
+  @override
+  Future<void> reportUser({
+    required String userId,
+    required ReportRequest request,
+  }) async {}
 }

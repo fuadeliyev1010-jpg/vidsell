@@ -5,11 +5,13 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/constants/back_appbar.dart';
+import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/format_phone_number.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/features/login/widgets/otp_box.dart';
+import 'package:vidsell/features/auth/constants/auth_constants.dart';
 import 'package:vidsell/features/register/page/register_page.dart';
 import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/home/page/home_page.dart';
@@ -26,7 +28,7 @@ class OtpPage extends StatefulWidget {
 }
 
 class _OtpPageState extends State<OtpPage> {
-  static const _otpLength = 4;
+  static const _otpLength = authOtpLength;
   static const _duration = Duration(milliseconds: 220);
   static const _curve = Curves.easeOut;
 
@@ -44,6 +46,7 @@ class _OtpPageState extends State<OtpPage> {
   late final List<FocusNode> _focusNodes;
 
   bool _isFocused = false;
+  bool _hasNavigated = false;
   int _secondsLeft = _resendSeconds;
   Timer? _timer;
 
@@ -90,6 +93,19 @@ class _OtpPageState extends State<OtpPage> {
     return _controllers.every((controller) => controller.text.isNotEmpty);
   }
 
+  void _resendCode() {
+    final operation = context.read<AuthBloc>().state.operation;
+    if (operation == AuthOperation.sendingOtp ||
+        (_secondsLeft > 0 && operation != AuthOperation.failure)) {
+      return;
+    }
+    for (final controller in _controllers) {
+      controller.clear();
+    }
+    setState(() {});
+    context.read<AuthBloc>().add(OtpRequested(widget.phoneNumber));
+  }
+
   void _onDigitChanged(int index, String value) {
     if (value.isNotEmpty) {
       if (index + 1 < _otpLength) {
@@ -109,6 +125,27 @@ class _OtpPageState extends State<OtpPage> {
     setState(() {}); // Rebuild to update button state
   }
 
+  void _submitCode() {
+    if (!_isOtpComplete ||
+        context.read<AuthBloc>().state.operation == AuthOperation.registering ||
+        _hasNavigated) {
+      return;
+    }
+
+    final code = _controllers.map((controller) => controller.text).join();
+    final authBloc = context.read<AuthBloc>();
+    final isMockBackend = context.read<AppConfig>().useMockBackend;
+    debugPrint(
+      '[OtpPage] Submit pressed; mode=${isMockBackend ? 'mock' : 'api'}, '
+      'codeLength=${code.length}',
+    );
+    if (isMockBackend) {
+      authBloc.add(OtpSubmitted(identifier: widget.phoneNumber, code: code));
+    } else {
+      authBloc.add(RegistrationOtpSubmitted(code));
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -125,23 +162,29 @@ class _OtpPageState extends State<OtpPage> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final authState = context.watch<AuthBloc>().state;
+    final isMockBackend = context.read<AppConfig>().useMockBackend;
+    final isSubmitting = authState.operation == AuthOperation.registering;
 
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state.status == AuthStatus.authenticated) {
+        if (state.status == AuthStatus.authenticated && !_hasNavigated) {
+          _hasNavigated = true;
           context.goAndClear(const HomePage());
-        } else if (state.status == AuthStatus.otpSent &&
-            state.verifiedUser == null) {
-          context.goTo(RegisterPage(phoneNumber: widget.phoneNumber));
-        } else if (state.status == AuthStatus.failure &&
-            state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.localizedAuthError(state.errorMessage),
-              ),
-            ),
-          );
+        } else if (isMockBackend &&
+            state.operation == AuthOperation.otpSent &&
+            state.verificationCode != null) {
+          _hasNavigated = true;
+          context
+              .goTo(
+                RegisterPage(
+                  phoneNumber: widget.phoneNumber,
+                  verificationCode: state.verificationCode!,
+                ),
+              )
+              .whenComplete(() => _hasNavigated = false);
+        } else if (state.operation == AuthOperation.otpSent) {
+          _startResendTimer();
         }
       },
       child: Scaffold(
@@ -210,6 +253,21 @@ class _OtpPageState extends State<OtpPage> {
                     }),
                   ),
 
+                  if (authState.operation == AuthOperation.failure &&
+                      authState.displayError != null) ...[
+                    16.height,
+                    Text(
+                      authState.errorMessage == null
+                          ? context.l10n.localizedAuthError(authState.errorCode)
+                          : authState.displayError!,
+                      key: const ValueKey('registration-otp-error'),
+                      style: AppTextStyle.primaryText.copyWith(
+                        color: Colors.redAccent,
+                        fontSize: 13.sp,
+                      ),
+                    ),
+                  ],
+
                   56.height,
 
                   SizedBox(
@@ -219,19 +277,10 @@ class _OtpPageState extends State<OtpPage> {
                       child: AppButton(
                         height: 48.h,
                         text: 'Devam et',
-                        onPressed: _isOtpComplete
-                            ? () {
-                                final code = _controllers
-                                    .map((controller) => controller.text)
-                                    .join();
-                                context.read<AuthBloc>().add(
-                                  OtpSubmitted(
-                                    identifier: widget.phoneNumber,
-                                    code: code,
-                                  ),
-                                );
-                              }
-                            : () {}, // Empty function when disabled
+                        isLoading: isSubmitting,
+                        onPressed: _isOtpComplete && !isSubmitting
+                            ? _submitCode
+                            : () {},
                       ),
                     ),
                   ),
@@ -239,37 +288,36 @@ class _OtpPageState extends State<OtpPage> {
                   14.height,
 
                   Center(
-                    child: _secondsLeft > 0
-                        ? Text.rich(
-                            TextSpan(
-                              style: AppTextStyle.primaryText.copyWith(
-                                fontSize: 13.sp,
-                                color: AppColor.tertiaryTextColor,
-                              ),
-                              children: [
-                                TextSpan(text: context.l10n.resendCode),
-                                TextSpan(
-                                  text: _formattedTime,
-                                  style: const TextStyle(
-                                    color: AppColor.activeColor,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            textAlign: TextAlign.center,
-                          )
-                        : TextButton(
-                            onPressed: _startResendTimer,
-                            child: Text(
-                              context.l10n.resendCode,
-                              style: AppTextStyle.primaryText.copyWith(
-                                fontSize: 13.sp,
-                                color: AppColor.activeColor,
-                                fontWeight: FontWeight.w600,
-                              ),
+                    child: Text.rich(
+                      TextSpan(
+                        style: AppTextStyle.primaryText.copyWith(
+                          fontSize: 13.sp,
+                          color: AppColor.tertiaryTextColor,
+                        ),
+                        children: [
+                          TextSpan(text: context.l10n.resendCode),
+                          TextSpan(
+                            text: ' $_formattedTime',
+                            style: const TextStyle(
+                              color: AppColor.activeColor,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Center(
+                    child: TextButton(
+                      onPressed:
+                          authState.operation == AuthOperation.sendingOtp ||
+                              (_secondsLeft > 0 &&
+                                  authState.operation != AuthOperation.failure)
+                          ? null
+                          : _resendCode,
+                      child: Text(context.l10n.resendCode),
+                    ),
                   ),
                 ],
               ),

@@ -17,10 +17,21 @@ class MockUserListingRepository implements UserListingRepository {
   }
 
   @override
-  Future<void> updateListingStatus(
-    String listingId,
-    ProductStatus status,
-  ) async {
+  Future<void> activateListing(String listingId) async {
+    await _setListingStatus(listingId, ProductStatus.active);
+  }
+
+  @override
+  Future<void> deactivateListing(String listingId) async {
+    await _setListingStatus(listingId, ProductStatus.inactive);
+  }
+
+  @override
+  Future<void> markListingSold(String listingId) async {
+    await _setListingStatus(listingId, ProductStatus.sold);
+  }
+
+  Future<void> _setListingStatus(String listingId, ProductStatus status) async {
     final index = _listings.indexWhere((listing) => listing.id == listingId);
     if (index == -1) return;
     final listing = _listings[index];
@@ -38,6 +49,7 @@ class MockUserListingRepository implements UserListingRepository {
       status: status,
       promotionType: listing.promotionType,
       imageUrls: listing.imageUrls,
+      thumbnailUrl: listing.thumbnailUrl,
       averageRating: listing.averageRating,
       reviewCount: listing.reviewCount,
       viewCount: listing.viewCount,

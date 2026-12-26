@@ -6,6 +6,7 @@ import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/features/discover/models/city.dart';
 import 'package:vidsell/features/discover/repositories/city_repository.dart';
+import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
 class CityPickerPage extends StatefulWidget {
   final CityRepository? repository;
@@ -52,11 +53,11 @@ class _CityPickerPageState extends State<CityPickerPage> {
   }
 
   void _filter() {
-    final query = _searchController.text.trim().toLowerCase();
+    final query = TurkishCityCatalog.normalize(_searchController.text);
     setState(() {
-      _visibleCities = _cities
-          .where((city) => city.name.toLowerCase().contains(query))
-          .toList(growable: false);
+      _visibleCities = _cities.where((city) {
+        return TurkishCityCatalog.normalize(city.name).contains(query);
+      }).toList(growable: false);
     });
   }
 
@@ -83,7 +84,7 @@ class _CityPickerPageState extends State<CityPickerPage> {
                 onPressed: context.goBack,
               ),
               title: Text(
-                'Şəhər',
+                context.l10n.searchCity,
                 style: AppTextStyle.primaryText.copyWith(color: Colors.white),
               ),
               centerTitle: true,
@@ -94,7 +95,7 @@ class _CityPickerPageState extends State<CityPickerPage> {
                 controller: _searchController,
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
-                  hintText: 'Şəhər ara',
+                  hintText: context.l10n.searchCity,
                   hintStyle: const TextStyle(color: AppColor.tertiaryTextColor),
                   prefixIcon: const Icon(Icons.search),
                   filled: true,

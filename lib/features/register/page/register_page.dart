@@ -5,28 +5,33 @@ import 'package:flutter_svg/svg.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/constants/back_appbar.dart';
+import 'package:vidsell/core/config/app_environment.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/format_phone_number.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/app_button.dart';
 import 'package:vidsell/core/widgets/special_text_field.dart';
 import 'package:vidsell/features/home/page/home_page.dart';
+import 'package:vidsell/features/login/page/login_otp_page.dart';
 import 'package:vidsell/features/login/page/login_page.dart';
 import 'package:vidsell/features/register/widgets/discard_data_dialog.dart';
 import 'package:vidsell/features/register/widgets/field_error.dart';
 import 'package:vidsell/features/register/widgets/register_terms_text.dart';
-import 'package:vidsell/features/register/widgets/verified_badge.dart';
 import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/l10n/app_localizations.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
 
 /// "Gəlin hesabınızı yaradaq" — final step of the sign-up flow.
-/// The phone number arrives already verified (OTP step happened before
-/// this screen), so it's shown read-only with a "Təsdiqləndi" badge.
+/// The backend validates the OTP code together with the registration request.
 class RegisterPage extends StatefulWidget {
   final String phoneNumber;
+  final String? verificationCode;
 
-  const RegisterPage({super.key, required this.phoneNumber});
+  const RegisterPage({
+    super.key,
+    required this.phoneNumber,
+    this.verificationCode,
+  });
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -47,6 +52,8 @@ class _RegisterPageState extends State<RegisterPage> {
   String? _emailError;
   String? _passwordError;
   String? _confirmPasswordError;
+  bool _registrationFailed = false;
+  bool _hasOpenedOtpPage = false;
 
   @override
   void initState() {
@@ -85,8 +92,8 @@ class _RegisterPageState extends State<RegisterPage> {
       _emailError = !_emailRegex.hasMatch(email)
           ? context.l10n.invalidEmail
           : null;
-      _passwordError = password.length < 6
-          ? context.l10n.passwordMinLength(6)
+      _passwordError = password.length < 8
+          ? context.l10n.passwordMinLength(8)
           : null;
       _confirmPasswordError = confirmPassword != password
           ? context.l10n.passwordsMismatch
@@ -100,14 +107,27 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    context.read<AuthBloc>().add(
-      RegistrationSubmitted(
-        identifier: widget.phoneNumber,
-        name: name,
-        email: email,
-        password: password,
-      ),
-    );
+    final authBloc = context.read<AuthBloc>();
+    if (!context.read<AppConfig>().useMockBackend) {
+      authBloc.add(
+        RegistrationOtpRequested(
+          identifier: widget.phoneNumber,
+          name: name,
+          email: email,
+          password: password,
+        ),
+      );
+    } else {
+      authBloc.add(
+        RegistrationSubmitted(
+          identifier: widget.phoneNumber,
+          name: name,
+          email: email,
+          password: password,
+          verificationCode: widget.verificationCode ?? '',
+        ),
+      );
+    }
   }
 
   /// Whether the user has typed anything worth warning about before leaving.
@@ -141,21 +161,36 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (ModalRoute.of(context)?.isCurrent != true) return;
         if (state.status == AuthStatus.authenticated) {
           context.goAndClear(const HomePage());
-        } else if (state.status == AuthStatus.failure &&
+        } else if (state.operation == AuthOperation.otpSent &&
+            state.pendingRegistration != null &&
+            !_hasOpenedOtpPage) {
+          _hasOpenedOtpPage = true;
+          context
+              .goTo(OtpPage(phoneNumber: widget.phoneNumber))
+              .whenComplete(() => _hasOpenedOtpPage = false);
+        } else if (state.operation == AuthOperation.failure &&
             state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.localizedAuthError(state.errorMessage),
+          if (state.pendingRegistration != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.displayError ?? state.errorMessage!),
               ),
-            ),
-          );
+            );
+          } else {
+            setState(() => _registrationFailed = true);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) context.goBack();
+              });
+            });
+          }
         }
       },
       child: PopScope(
-        canPop: !_hasUnsavedInput,
+        canPop: !_hasUnsavedInput || _registrationFailed,
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _handleBackPressed();
         },
@@ -212,7 +247,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                       ),
                       const Spacer(),
-                      const VerifiedBadge(),
                     ],
                   ),
                   20.height,

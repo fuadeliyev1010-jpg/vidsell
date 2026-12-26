@@ -1,17 +1,39 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/widgets/turkey_city_picker.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
+import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/discover/models/category_item.dart';
-import 'package:vidsell/features/discover/models/city.dart';
 import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/features/discover/pages/category_picker_page.dart';
-import 'package:vidsell/features/discover/pages/city_picker_page.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
+import 'package:vidsell/l10n/app_localizations.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
+
+const sellerTypeFilterOptions = [SellerType.individual, SellerType.store];
+
+String sellerTypeFilterLabel(
+  SellerType type,
+  AppLocalizations l10n, {
+  Map<String, Map<String, String>> apiLabels = const {},
+  String languageCode = 'tr',
+}) {
+  final language = languageCode == 'en' ? 'labelEn' : 'labelTr';
+  final apiLabel = apiLabels[type.code]?[language]?.trim();
+  if (apiLabel?.isNotEmpty == true) return apiLabel!;
+  return switch (type) {
+    SellerType.individual => l10n.sellerTypeIndividual,
+    SellerType.store => l10n.sellerTypeStore,
+    SellerType.unknown => l10n.sellerTypeStore,
+  };
+}
 
 class FilterPage extends StatefulWidget {
   final CategoryItem? category;
@@ -33,12 +55,44 @@ class _FilterPageState extends State<FilterPage> {
   String? _selectedCity;
   SortOption _selectedSort = SortOption.recommended;
   SellerType? _selectedSellerType;
+  Map<String, Map<String, String>> _sellerTypeLabels = const {};
 
   @override
   void initState() {
     super.initState();
     _selectedCategoryId = widget.category?.id;
     _selectedCategoryName = widget.category?.label;
+    _loadSellerTypeLabels();
+  }
+
+  Future<void> _loadSellerTypeLabels() async {
+    if (context.read<AppConfig>().useMockBackend) return;
+    try {
+      final enumData = await context.read<ApiClient>().getEnumCatalog();
+      final groups = enumData['groups'] is Map
+          ? Map<String, dynamic>.from(enumData['groups'] as Map)
+          : enumData;
+      final values = groups['productSellerType'];
+      if (values is! List) {
+        throw StateError('The productSellerType enum group is missing.');
+      }
+      final labels = <String, Map<String, String>>{};
+      for (final item in values) {
+        if (item is Map && item['value'] is String) {
+          final code = (item['value'] as String).toUpperCase();
+          labels[code] = {
+            if (item['labelTr'] is String) 'labelTr': item['labelTr'] as String,
+            if (item['labelEn'] is String) 'labelEn': item['labelEn'] as String,
+          };
+        }
+      }
+      if (mounted) setState(() => _sellerTypeLabels = labels);
+    } catch (error, stackTrace) {
+      if (kDebugMode) {
+        debugPrint('[FilterPage] Could not load seller type labels: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
   }
 
   void _resetFilters() {
@@ -57,7 +111,10 @@ class _FilterPageState extends State<FilterPage> {
   }
 
   Future<void> _pickCity() async {
-    final selected = await context.goTo<City>(const CityPickerPage());
+    final selected = await showTurkeyCityPicker(
+      context,
+      selectedCity: _selectedCity,
+    );
     if (selected != null && mounted) {
       setState(() {
         _selectedCityId = selected.id;
@@ -128,9 +185,9 @@ class _FilterPageState extends State<FilterPage> {
                   12.height,
                   _buildCityRow(),
                   20.height,
-                  _buildSectionTitle('Seller type'),
+                  _buildSectionTitle(context.l10n.sellerType),
                   10.height,
-                  ...SellerType.values.map(_buildSellerTypeTile),
+                  ...sellerTypeFilterOptions.map(_buildSellerTypeTile),
                   20.height,
                   _buildSectionTitle(context.l10n.sort),
                   10.height,
@@ -401,7 +458,12 @@ class _FilterPageState extends State<FilterPage> {
             ),
             10.width,
             Text(
-              type == SellerType.individual ? 'Individual' : 'Store',
+              sellerTypeFilterLabel(
+                type,
+                context.l10n,
+                apiLabels: _sellerTypeLabels,
+                languageCode: Localizations.localeOf(context).languageCode,
+              ),
               style: AppTextStyle.primaryText.copyWith(color: Colors.white),
             ),
           ],

@@ -1,162 +1,192 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/pager/context_go.dart';
+import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/home/widgets/subscription_shared_widgets.dart';
-import 'package:vidsell/features/new_listing/models/listing.dart';
-import 'package:vidsell/features/new_listing/pages/boost_subscription_page.dart';
-import 'package:vidsell/features/new_listing/models/listing_submission_details.dart';
-import 'package:vidsell/features/new_listing/pages/premium_subscription_page.dart';
+import 'package:vidsell/features/new_listing/pages/listing_promotion_plan_page.dart';
 import 'package:vidsell/features/new_listing/pages/listing_submission_success_page.dart';
-import 'package:vidsell/features/new_listing/pages/vip_subscription_page.dart';
-
-import 'package:vidsell/l10n/app_localizations.dart';
+import 'package:vidsell/features/new_listing/repositories/promotion_repository.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
-
-enum _Promotion { vip, premium, boost }
+import 'package:vidsell/models/enums/promotion_type.dart';
+import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/promotion/promotion_package.dart';
 
 class ListingPromotionPage extends StatefulWidget {
-  const ListingPromotionPage({
-    super.key,
-    required this.title,
-    required this.price,
-    required this.city,
-    required this.categoryName,
-    required this.subcategoryName,
-    required this.imagePath,
-    this.listingId,
-    this.status = ListingStatus.unknown,
-  });
+  const ListingPromotionPage({super.key, required this.product});
 
-  final String title;
-  final String price;
-  final String city;
-  final String categoryName;
-  final String subcategoryName;
-  final String imagePath;
-  final String? listingId;
-  final ListingStatus status;
+  final Product product;
 
   @override
   State<ListingPromotionPage> createState() => _ListingPromotionPageState();
 }
 
 class _ListingPromotionPageState extends State<ListingPromotionPage> {
-  _Promotion _selectedPromotion = _Promotion.vip;
+  late final PromotionRepository _promotionRepository;
+  late Future<PromotionCatalog> _catalogFuture;
+  PromotionType? _selectedService;
+  bool _openingPlan = false;
 
-  bool get _hasSubscription => _selectedPromotion != _Promotion.boost;
+  @override
+  void initState() {
+    super.initState();
+    _promotionRepository = context.read<PromotionRepository>();
+    _catalogFuture = _promotionRepository.fetchPackages();
+  }
 
-  ListingSubmissionDetails get _listingDetails => ListingSubmissionDetails(
-    title: widget.title,
-    price: widget.price,
-    city: widget.city,
-    categoryName: widget.categoryName,
-    subcategoryName: widget.subcategoryName,
-    listingId: widget.listingId,
-    status: widget.status,
-  );
+  void _reloadPackages() {
+    setState(() => _catalogFuture = _promotionRepository.fetchPackages());
+  }
+
+  Future<void> _continuePromotion(PromotionCatalog catalog) async {
+    if (_openingPlan) return;
+    final service =
+        _services(
+          catalog.packages,
+        ).where((item) => item == _selectedService).firstOrNull ??
+        _services(catalog.packages).firstOrNull;
+    if (service == null) return;
+
+    final packages = catalog.packages
+        .where((item) => item.service == service)
+        .toList(growable: false);
+    setState(() => _openingPlan = true);
+    await context.goTo(
+      ListingPromotionPlanPage(
+        product: widget.product,
+        packages: packages,
+        freeQuotaConfigured: catalog.freeQuotaConfigured,
+      ),
+    );
+    if (mounted) setState(() => _openingPlan = false);
+  }
+
+  List<PromotionType> _services(List<PromotionPackage> packages) {
+    const order = [
+      PromotionType.vip,
+      PromotionType.premium,
+      PromotionType.boost,
+    ];
+    return order
+        .where((service) => packages.any((item) => item.service == service))
+        .toList(growable: false);
+  }
 
   void _finishListing() {
     context.goAndClear(
       ListingSubmissionSuccessPage(
-        listing: _listingDetails,
-        service: context.l10n.standardService,
+        product: widget.product,
+        package: null,
+        purchase: null,
+        paidAmount: 0,
+        currency: widget.product.currency,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColor.primaryColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            SubscriptionHeader(
-              title: context.l10n.newListing,
-              onBackTap: context.goBack,
-            ),
-            10.height,
-            Divider(height: 1.h, color: AppColor.bgSecondary),
-            14.height,
-            Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 16.h),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildListingPreview(),
-                    16.height,
-                    _buildFreeLimit(),
-                    16.height,
-                    Center(
-                      child: Text(
-                        context.l10n.freeServicesMonthly,
-                        style: AppTextStyle.mutedText.copyWith(
-                          color: const Color(0xFF9CA3AF),
-                          fontSize: 14.sp,
-                        ),
-                      ),
-                    ),
-                    16.height,
-                    _buildPromotionOption(
-                      promotion: _Promotion.vip,
-                      icon: Icons.king_bed_rounded,
-                      title: context.l10n.vip,
-                      quota: context.l10n.quotaRemaining(1, 1),
-                      description: context.l10n.listingPromotionVipDescription,
-                      iconColor: const Color(0xFFB779FF),
-                      onTap: () => _selectPromotion(_Promotion.vip),
-                    ),
-                    12.height,
-                    _buildPromotionOption(
-                      promotion: _Promotion.premium,
-                      icon: Icons.star_rounded,
-                      title: context.l10n.premium,
-                      quota: context.l10n.quotaRemaining(1, 1),
-                      description:
-                          context.l10n.listingPromotionPremiumDescription,
-                      iconColor: const Color(0xFFFFB21A),
-                      onTap: () => _selectPromotion(_Promotion.premium),
-                    ),
-                    12.height,
-                    _buildPromotionOption(
-                      promotion: _Promotion.boost,
-                      icon: Icons.trending_up_rounded,
-                      title: context.l10n.boostListing,
-                      quota: context.l10n.quotaRemaining(3, 3),
-                      description:
-                          context.l10n.listingPromotionBoostDescription,
-                      iconColor: const Color(0xFF26D07C),
-                      onTap: () => _selectPromotion(_Promotion.boost),
-                    ),
-                  ],
+    return FutureBuilder<PromotionCatalog>(
+      future: _catalogFuture,
+      builder: (context, snapshot) {
+        final services = snapshot.hasData
+            ? _services(snapshot.data!.packages)
+            : const <PromotionType>[];
+        final selected =
+            services
+                .where((service) => service == _selectedService)
+                .firstOrNull ??
+            services.firstOrNull;
+        return Scaffold(
+          backgroundColor: AppColor.primaryColor,
+          body: SafeArea(
+            child: Column(
+              children: [
+                SubscriptionHeader(
+                  title: context.l10n.newListing,
+                  onBackTap: context.goBack,
                 ),
-              ),
+                10.height,
+                Divider(height: 1.h, color: AppColor.bgSecondary),
+                14.height,
+                Expanded(child: _buildContent(snapshot, services, selected)),
+              ],
             ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(top: false, child: _buildFooterActions()),
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: _buildFooter(snapshot.data),
+          ),
+        );
+      },
     );
   }
 
-  void _selectPromotion(_Promotion promotion) {
-    setState(() => _selectedPromotion = promotion);
-  }
-
-  Future<void> _continuePromotion() async {
-    if (_selectedPromotion == _Promotion.vip) {
-      await context.goTo(VipSubscriptionPage(listing: _listingDetails));
-    } else if (_selectedPromotion == _Promotion.premium) {
-      await context.goTo(PremiumSubscriptionPage(listing: _listingDetails));
-    } else {
-      await context.goTo(BoostSubscriptionPage(listing: _listingDetails));
+  Widget _buildContent(
+    AsyncSnapshot<PromotionCatalog> snapshot,
+    List<PromotionType> services,
+    PromotionType? selected,
+  ) {
+    if (snapshot.connectionState == ConnectionState.waiting &&
+        !snapshot.hasData) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColor.activeColor),
+      );
     }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              context.l10n.localizedApiError(snapshot.error!),
+              style: AppTextStyle.mutedText,
+            ),
+            8.height,
+            TextButton(
+              onPressed: _reloadPackages,
+              child: Text(context.l10n.retry),
+            ),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 16.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildListingPreview(),
+          if (services.isEmpty) ...[
+            20.height,
+            Center(
+              child: Text(
+                context.l10n.promotionServicesUnavailable,
+                textAlign: TextAlign.center,
+                style: AppTextStyle.mutedText,
+              ),
+            ),
+          ] else ...[
+            16.height,
+            for (var index = 0; index < services.length; index++) ...[
+              if (index > 0) 12.height,
+              _buildServiceOption(
+                services[index],
+                name: snapshot.data!.packages
+                    .firstWhere((item) => item.service == services[index])
+                    .name,
+                selected: services[index] == selected,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildListingPreview() {
@@ -169,7 +199,7 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
       ),
       child: Row(
         children: [
-          _ListingPhoto(path: widget.imagePath),
+          _ListingPhoto(path: widget.product.imageUrls.firstOrNull ?? ''),
           12.width,
           Expanded(
             child: Column(
@@ -177,7 +207,7 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  widget.title,
+                  widget.product.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.primaryText.copyWith(
@@ -187,20 +217,24 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
                 ),
                 2.height,
                 Text(
-                  widget.price,
+                  CurrencyFormatter.formatPrice(
+                    widget.product.price,
+                    widget.product.currency,
+                    decimalDigits: 2,
+                  ),
                   style: AppTextStyle.primaryText.copyWith(
                     color: AppColor.activeColor,
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                Text(
-                  '${widget.city} · ${widget.categoryName} / '
-                  '${widget.subcategoryName}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
-                ),
+                if (widget.product.city case final city? when city.isNotEmpty)
+                  Text(
+                    city,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+                  ),
               ],
             ),
           ),
@@ -209,68 +243,32 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
     );
   }
 
-  Widget _buildFreeLimit() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 16.h),
-      decoration: BoxDecoration(
-        color: AppColor.bgSecondary,
-        borderRadius: BorderRadius.circular(8.r),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.l10n.freeListingLimit,
-                  style: AppTextStyle.mutedText.copyWith(fontSize: 14.sp),
-                ),
-              ),
-              Text(
-                AppLocalizations.of(context)!.quotaRemaining(2, 3),
-                style: AppTextStyle.primaryText.copyWith(
-                  color: AppColor.successLight,
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          10.height,
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20.r),
-            child: LinearProgressIndicator(
-              value: 2 / 3,
-              minHeight: 6.h,
-              backgroundColor: const Color(0xFF2A303B),
-              valueColor: const AlwaysStoppedAnimation(AppColor.activeColor),
-            ),
-          ),
-          10.height,
-          Text(
-            AppLocalizations.of(context)!.freeListingsAfter(1),
-            style: AppTextStyle.mutedText.copyWith(fontSize: 11.sp),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPromotionOption({
-    required _Promotion promotion,
-    required IconData icon,
-    required String title,
-    required String quota,
-    required String description,
-    required Color iconColor,
-    required VoidCallback onTap,
+  Widget _buildServiceOption(
+    PromotionType service, {
+    required String name,
+    required bool selected,
   }) {
-    final selected = _selectedPromotion == promotion;
-
+    final description = switch (service) {
+      PromotionType.vip => context.l10n.listingPromotionVipDescription,
+      PromotionType.premium => context.l10n.listingPromotionPremiumDescription,
+      PromotionType.boost => context.l10n.listingPromotionBoostDescription,
+      _ => '',
+    };
+    final icon = switch (service) {
+      PromotionType.vip => Icons.king_bed_rounded,
+      PromotionType.premium => Icons.star_rounded,
+      PromotionType.boost => Icons.trending_up_rounded,
+      _ => Icons.campaign_outlined,
+    };
+    final color = switch (service) {
+      PromotionType.vip => const Color(0xFFB779FF),
+      PromotionType.premium => const Color(0xFFFFB21A),
+      PromotionType.boost => const Color(0xFF26D07C),
+      _ => AppColor.activeColor,
+    };
     return InkWell(
       borderRadius: BorderRadius.circular(12.r),
-      onTap: onTap,
+      onTap: () => setState(() => _selectedService = service),
       child: Container(
         height: 73.h,
         padding: EdgeInsets.symmetric(horizontal: 14.w),
@@ -290,7 +288,7 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
                 color: const Color(0xFF252D3A),
                 borderRadius: BorderRadius.circular(8.r),
               ),
-              child: Icon(icon, color: iconColor, size: 22.sp),
+              child: Icon(icon, color: color, size: 22.sp),
             ),
             10.width,
             Expanded(
@@ -298,41 +296,13 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.primaryText.copyWith(
-                            color: selected
-                                ? AppColor.activeColor
-                                : Colors.white,
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      8.width,
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 5.w,
-                          vertical: 2.h,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0E3028),
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                        child: Text(
-                          quota,
-                          style: AppTextStyle.primaryText.copyWith(
-                            color: AppColor.successLight,
-                            fontSize: 10.sp,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    name.trim().isNotEmpty ? name : _serviceName(service),
+                    style: AppTextStyle.primaryText.copyWith(
+                      color: selected ? AppColor.activeColor : Colors.white,
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   3.height,
                   Text(
@@ -358,7 +328,18 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
     );
   }
 
-  Widget _buildFooterActions() {
+  String _serviceName(PromotionType service) => switch (service) {
+    PromotionType.vip => 'VIP',
+    PromotionType.premium => 'PREMIUM',
+    PromotionType.boost => 'BOOST',
+    _ => '',
+  };
+
+  Widget _buildFooter(PromotionCatalog? catalog) {
+    final canContinue =
+        catalog != null &&
+        _services(catalog.packages).isNotEmpty &&
+        !_openingPlan;
     return Container(
       padding: EdgeInsets.fromLTRB(16.w, 24.h, 16.w, 16.h),
       color: const Color(0xFF191D24),
@@ -369,27 +350,23 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
             width: double.infinity,
             height: 45.h,
             child: ElevatedButton(
-              onPressed: _continuePromotion,
+              onPressed: canContinue ? () => _continuePromotion(catalog) : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColor.activeColor,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: AppColor.bgElevated,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10.r),
                 ),
               ),
-              child: Text(
-                _hasSubscription
-                    ? _selectedPromotion == _Promotion.vip
-                          ? context.l10n.activateVip
-                          : context.l10n.activatePremium
-                    : context.l10n.listingBoostButton,
-                style: AppTextStyle.primaryText.copyWith(
-                  color: Colors.white,
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              child: _openingPlan
+                  ? SizedBox(
+                      width: 18.w,
+                      height: 18.w,
+                      child: const CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(context.l10n.promotionContinue),
             ),
           ),
           8.height,
@@ -405,14 +382,7 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
                   borderRadius: BorderRadius.circular(10.r),
                 ),
               ),
-              child: Text(
-                context.l10n.postOnly,
-                style: AppTextStyle.primaryText.copyWith(
-                  color: const Color(0xFFB0B5BE),
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
+              child: Text(context.l10n.postOnly),
             ),
           ),
         ],
@@ -439,23 +409,19 @@ class _ListingPhoto extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => _placeholder(),
               )
-            : Image.file(
+            : path.isNotEmpty
+            ? Image.file(
                 File(path),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => _placeholder(),
-              ),
+              )
+            : _placeholder(),
       ),
     );
   }
 
-  Widget _placeholder() {
-    return Container(
-      color: AppColor.surfaceHighlight,
-      child: Icon(
-        Icons.image_outlined,
-        color: AppColor.mutedColor,
-        size: 20.sp,
-      ),
-    );
-  }
+  Widget _placeholder() => Container(
+    color: AppColor.surfaceHighlight,
+    child: Icon(Icons.image_outlined, color: AppColor.mutedColor, size: 20.sp),
+  );
 }

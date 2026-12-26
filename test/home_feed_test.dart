@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidsell/features/home/bloc/home_bloc.dart';
-import 'package:vidsell/features/home/models/home_listing.dart';
 import 'package:vidsell/features/home/repositories/mock_home_repository.dart';
 import 'package:vidsell/features/home/widgets/home_listing_media.dart';
-import 'package:vidsell/features/discover/models/product_listing.dart';
-import 'package:vidsell/features/discover/utils/product_listing_home_adapter.dart';
+import 'package:vidsell/features/home/utils/active_feed_filter.dart';
+import 'package:vidsell/l10n/app_localizations.dart';
+import 'package:vidsell/models/enums/product_status.dart';
+import 'package:vidsell/models/product/product.dart';
+import 'package:vidsell/models/video/feed_item.dart';
 
 void main() {
-  test('mock home repository returns cursor-paginated listings', () async {
+  test('mock home repository returns page-indexed listings', () async {
     final repository = MockHomeRepository();
 
-    final firstPage = await repository.fetchListings(limit: 5);
-    final secondPage = await repository.fetchListings(
-      cursor: firstPage.nextCursor,
-      limit: 5,
-    );
+    final firstPage = await repository.fetchListings(page: 1, size: 5);
+    final secondPage = await repository.fetchListings(page: 2, size: 5);
 
+    expect(firstPage.page, 0);
+    expect(secondPage.page, 1);
     expect(firstPage.listings, hasLength(5));
     expect(firstPage.hasMore, isTrue);
     expect(secondPage.listings, hasLength(5));
@@ -27,200 +28,140 @@ void main() {
     );
   });
 
-  test('missing listing coordinates remain unavailable for map placement', () {
-    const listing = ProductListing(
-      imagePath: '',
-      price: '',
-      title: '',
-      timeAgo: '',
+  test('mock repository builds feed items with canonical products', () async {
+    final page = await MockHomeRepository().fetchListings(size: 1);
+    final item = page.items.single;
+
+    expect(item.products, hasLength(1));
+    expect(item.product?.id, 'listing-1');
+    expect(item.createdAt, isNotNull);
+    expect(item.hlsUrl, 'assets/images/mock_listing.mp4');
+    expect(item.thumbnailUrl, 'assets/images/mock_listing_thumb.jpg');
+    expect(item.ownerName, 'TechStore');
+  });
+
+  test(
+    'feed item uses the first Product and leaves absent coordinates null',
+    () {
+      final item = FeedItem.fromJson({
+        'videoId': 'listing-7',
+        'products': [
+          {
+            'id': 'listing-7',
+            'title': 'Phone',
+            'price': 1250,
+            'currency': 'AZN',
+            'thumbnailUrl': 'https://cdn.example.com/listing-7-thumb.jpg',
+            'imageUrls': ['https://cdn.example.com/listing-7.jpg'],
+            'sellerId': 'seller-7',
+            'sellerName': 'Seller',
+            'sellerAvatarUrl': 'https://cdn.example.com/seller.jpg',
+            'categoryId': 'electronics',
+            'subcategoryId': 'phones',
+            'cityId': 'baku',
+          },
+        ],
+        'hlsUrl': 'https://cdn.example.com/listing-video.m3u8',
+        'thumbnailUrl': 'https://cdn.example.com/listing-poster.jpg',
+        'createdAt': '2026-01-01T00:00:00Z',
+        'ownerId': 'seller-7',
+        'ownerName': 'Seller',
+        'ownerAvatarUrl': 'https://cdn.example.com/seller.jpg',
+      });
+
+      expect(item.product?.id, 'listing-7');
+      expect(
+        item.product?.imageUrls.single,
+        'https://cdn.example.com/listing-7.jpg',
+      );
+      expect(item.product?.sellerPhone, isNull);
+      expect(
+        item.product?.thumbnailUrl,
+        'https://cdn.example.com/listing-7-thumb.jpg',
+      );
+      expect(item.product?.latitude, isNull);
+      expect(item.product?.longitude, isNull);
+      expect(item.videoUrl, 'https://cdn.example.com/listing-video.m3u8');
+    },
+  );
+
+  test('feed safety filter retains only ACTIVE product items', () {
+    FeedItem item(String id, ProductStatus? status) => FeedItem(
+      videoId: id,
+      products: [Product(id: id, title: id, price: 1, status: status)],
     );
-    final homeListing = HomeListing.fromJson({
-      'id': 'listing-default-city',
-      'price': 100,
-      'currency': 'AZN',
-      'sellerId': 'seller-default',
-      'categoryId': 'electronics',
-      'subcategoryId': 'phones',
-      'cityId': 'istanbul',
-      'status': 'active',
-      'createdAt': '2026-01-01T00:00:00Z',
-      'sellerName': 'Seller',
-      'sellerHandle': '@seller',
-      'title': 'Phone',
-      'shareUrl': 'https://vidsell.example/listing/1',
-    });
 
-    expect(listing.location, 'İstanbul');
-    expect(listing.latitude, isNull);
-    expect(listing.longitude, isNull);
-    expect(homeListing.city, 'İstanbul');
+    final visible = retainActiveFeedItems([
+      item('active', ProductStatus.active),
+      item('inactive', ProductStatus.inactive),
+      item('missing-status', null),
+    ]);
+
+    expect(visible.map((feedItem) => feedItem.id), ['active']);
   });
 
-  test('listing JSON accepts backend media and numeric price fields', () {
-    final listing = HomeListing.fromJson({
-      'id': 'listing-7',
-      'imageUrl': 'https://cdn.example.com/listing-7.jpg',
-      'sellerName': 'Seller',
-      'sellerHandle': '@seller',
-      'sellerAvatar': 'https://cdn.example.com/seller.jpg',
-      'price': 1250,
-      'currency': 'AZN',
-      'title': 'Phone',
-      'shareUrl': 'https://vidsell.az/listing/7',
-      'sellerId': 'seller-7',
-      'categoryId': 'electronics',
-      'subcategoryId': 'phones',
-      'cityId': 'istanbul',
-      'status': 'active',
-      'createdAt': '2026-01-01T00:00:00Z',
-    });
+  test(
+    'feed item without a Product keeps its video playable without crashing',
+    () {
+      final item = FeedItem.fromJson({
+        'videoId': 'video-only',
+        'products': [],
+        'hlsUrl': 'https://cdn.example.com/video-only.m3u8',
+      });
 
-    expect(listing.imagePath, startsWith('https://'));
-    expect(listing.isNetworkMedia, isTrue);
-    expect(listing.price, '1250 AZN');
-    expect(listing.sellerAvatar, 'https://cdn.example.com/seller.jpg');
-  });
+      expect(item.product, isNull);
+      expect(item.videoUrl, 'https://cdn.example.com/video-only.m3u8');
+    },
+  );
 
-  test('listing JSON keeps detail fields and video with the feed item', () {
-    final listing = HomeListing.fromJson({
-      'id': 'listing-video',
-      'imageUrl': 'https://cdn.example.com/listing-poster.jpg',
-      'videoUrl': 'https://cdn.example.com/listing-video.mp4',
-      'sellerName': 'Seller',
-      'sellerHandle': '@seller',
-      'price': 1250,
-      'currency': 'AZN',
-      'title': 'Phone',
-      'shareUrl': 'https://vidsell.az/listing/video',
-      'sellerId': 'seller-video',
-      'categoryId': 'electronics',
-      'subcategoryId': 'phones',
-      'cityId': 'istanbul',
-      'status': 'active',
-      'createdAt': '2026-01-01T00:00:00Z',
-      'phoneNumber': '+994501234567',
-      'description': 'Listing details',
-      'city': 'Bakı',
-      'brand': 'Apple',
-      'model': 'iPhone 16',
-      'storage': '128GB',
-      'simCard': 'eSIM',
-      'condition': 'New',
-      'delivery': 'Pickup',
-      'listingNumber': 123,
-      'viewCount': 42,
-      'updatedAt': '2026-01-01T00:00:00Z',
-    });
-
-    expect(listing.videoUrl, 'https://cdn.example.com/listing-video.mp4');
-    expect(listing.phoneNumber, '+994501234567');
-    expect(listing.description, 'Listing details');
-    expect(listing.model, 'iPhone 16');
-    expect(listing.listingNumber, '123');
-    expect(listing.viewCount, 42);
-    expect(
-      listing
-          .copyWith(videoUrl: 'https://cdn.example.com/updated.mp4')
-          .videoUrl,
-      'https://cdn.example.com/updated.mp4',
-    );
-  });
-
-  test('video-only listing can be loaded without a poster image', () {
-    final listing = HomeListing.fromJson({
-      'id': 'video-only',
-      'price': 100,
-      'currency': 'AZN',
-      'sellerId': 'seller-video',
-      'categoryId': 'electronics',
-      'subcategoryId': 'phones',
-      'cityId': 'istanbul',
-      'status': 'active',
-      'createdAt': '2026-01-01T00:00:00Z',
-      'video_url': 'https://cdn.example.com/video-only.mp4',
-    });
-
-    expect(listing.imagePath, isEmpty);
-    expect(listing.videoUrl, 'https://cdn.example.com/video-only.mp4');
-  });
-
-  testWidgets('home listing media does not show image when video URL exists', (
+  testWidgets('inactive home video shows its poster without initializing', (
     tester,
   ) async {
-    const listing = HomeListing(
-      id: 'video-only',
-      sellerName: 'Seller',
-      sellerHandle: '@seller',
-      price: '100 AZN',
-      title: 'Video listing',
-      shareLink: '',
-      videoUrl: 'https://cdn.example.com/video.mp4',
-      imagePath: 'assets/images/vidsell_logo.png',
+    const listing = FeedItem(
+      videoId: 'video-only',
+      hlsUrl: 'https://cdn.example.com/video.mp4',
+      thumbnailUrl: 'assets/images/vidsell_logo.png',
     );
 
     await tester.pumpWidget(
       const MaterialApp(
-        home: Scaffold(
-          body: HomeListingMedia(listing: listing, playing: false),
-        ),
+        home: Scaffold(body: HomeFeedMedia(listing: listing, playing: false)),
       ),
     );
 
-    expect(find.byType(Image), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('home listing media loads bundled video assets', (tester) async {
-    const listing = HomeListing(
-      id: 'bundled-video',
-      sellerName: 'Seller',
-      sellerHandle: '@seller',
-      price: '100 AZN',
-      title: 'Video listing',
-      shareLink: '',
-      videoUrl: 'assets/images/SnapTikZ.App_7570346552519101726_hd.mp4',
+    const listing = FeedItem(
+      videoId: 'bundled-video',
+      hlsUrl: 'assets/images/mock_listing.mp4',
+      thumbnailUrl: 'assets/images/mock_listing_thumb.jpg',
     );
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: HomeListingMedia(listing: listing, playing: false),
-        ),
+    Widget media({required bool playing}) => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: HomeFeedMedia(listing: listing, playing: playing),
       ),
     );
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpWidget(media(playing: false));
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.pumpWidget(media(playing: true));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  test('Discover products convert into the shared details model', () {
-    final listing = toHomeListing(
-      const ProductListing(
-        id: 'discover-1',
-        imagePath: 'poster.jpg',
-        videoUrl: 'https://cdn.example.com/discover.mp4',
-        price: '100 AZN',
-        title: 'Product',
-        timeAgo: '1 hour',
-        brand: 'Brand',
-        location: 'Bakı',
-        phoneNumber: '+994501234567',
-        sellerName: 'Seller',
-        sellerId: 'seller-1',
-        sellerAvatar: 'https://cdn.example.com/seller.jpg',
-      ),
-    );
-
-    expect(listing.id, 'discover-1');
-    expect(listing.videoUrl, 'https://cdn.example.com/discover.mp4');
-    expect(listing.phoneNumber, '+994501234567');
-    expect(listing.city, 'Bakı');
-    expect(listing.sellerName, 'Seller');
-    expect(listing.sellerId, 'seller-1');
-    expect(listing.sellerAvatar, 'https://cdn.example.com/seller.jpg');
   });
 
   test('home bloc loads and appends the next page', () async {
@@ -228,11 +169,13 @@ void main() {
     addTearDown(bloc.close);
 
     final firstStateFuture = bloc.stream.firstWhere(
-      (state) => state.status == HomeStatus.success && state.nextCursor != null,
+      (state) => state.status == HomeStatus.success && state.nextPage != null,
     );
     bloc.add(const HomeListingsRequested());
     final firstState = await firstStateFuture;
     expect(firstState.listings, hasLength(5));
+    expect(firstState.listings.first, isA<FeedItem>());
+    expect(firstState.nextPage, 2);
 
     final secondStateFuture = bloc.stream.firstWhere(
       (state) =>
@@ -284,7 +227,7 @@ void main() {
       'listing-1',
       'listing-4',
     });
-    expect(state.nextCursor, isNull);
+    expect(state.nextPage, isNull);
   });
 
   test('For You returns different videos from liked categories', () async {
@@ -317,7 +260,7 @@ void main() {
     'mock video products reuse video URL across Turkish locations',
     () async {
       final repository = MockHomeRepository();
-      final page = await repository.fetchListings(limit: 50);
+      final page = await repository.fetchListings(size: 50);
 
       expect(page.listings.length, greaterThan(10));
       expect(
@@ -332,6 +275,16 @@ void main() {
         page.listings.map((listing) => listing.categoryId).toSet().length,
         greaterThan(1),
       );
+      final azerbaijanProduct = page.listings
+          .firstWhere((item) => item.id == 'listing-1')
+          .product!;
+      expect(azerbaijanProduct.price, 2890.24);
+      expect(azerbaijanProduct.currency, 'AZN');
+      final turkishProduct = page.listings
+          .firstWhere((item) => item.id == 'listing-7')
+          .product!;
+      expect(turkishProduct.price, 1250000);
+      expect(turkishProduct.currency, 'TRY');
     },
   );
 }

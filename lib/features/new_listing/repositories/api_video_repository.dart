@@ -7,6 +7,8 @@ import 'package:vidsell/features/new_listing/repositories/video_repository.dart'
 import 'package:vidsell/models/enums/video_status.dart';
 import 'package:vidsell/models/video/video.dart';
 
+class VideoProcessingFailed implements Exception {}
+
 class ApiVideoRepository implements VideoRepository {
   ApiVideoRepository(this._client);
 
@@ -15,9 +17,8 @@ class ApiVideoRepository implements VideoRepository {
   @override
   Future<Video> upload(String filePath) async {
     final data = await _client.postMultipart(
-      '/media/upload',
+      '/videos',
       data: FormData.fromMap({
-        'type': 'video',
         'file': await MultipartFile.fromFile(
           filePath,
           filename: path.basename(filePath),
@@ -39,7 +40,7 @@ class ApiVideoRepository implements VideoRepository {
         case VideoStatus.processed:
           return video;
         case VideoStatus.failed:
-          throw StateError('video_processing_failed');
+          throw VideoProcessingFailed();
         case VideoStatus.uploaded:
         case VideoStatus.processing:
         case VideoStatus.paused:
@@ -49,6 +50,11 @@ class ApiVideoRepository implements VideoRepository {
       }
     }
     throw TimeoutException('Video processing timed out.');
+  }
+
+  @override
+  Future<void> tagProduct(String videoId, String productId) async {
+    await _client.post('/videos/$videoId/products/$productId');
   }
 
   @override
@@ -64,6 +70,9 @@ class ApiVideoRepository implements VideoRepository {
       throw StateError('Invalid video response.');
     }
     final nested = data['video'];
-    return Video.fromJson(nested is Map<String, dynamic> ? nested : data);
+    return Video.fromJson(
+      nested is Map<String, dynamic> ? nested : data,
+      mediaOrigin: _client.mediaOrigin,
+    );
   }
 }

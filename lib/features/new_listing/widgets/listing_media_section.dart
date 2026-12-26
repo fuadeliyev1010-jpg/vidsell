@@ -28,6 +28,7 @@ class ListingMediaSection extends StatelessWidget {
     required this.onVideoAdded,
     required this.onVideoRemoved,
     required this.onVideoCoverChanged,
+    required this.onCoverBusy,
   });
 
   final List<String> imagePaths;
@@ -38,6 +39,7 @@ class ListingMediaSection extends StatelessWidget {
   final void Function(String path, Duration duration) onVideoAdded;
   final ValueChanged<int> onVideoRemoved;
   final void Function(int index, String path) onVideoCoverChanged;
+  final ValueChanged<bool> onCoverBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +104,7 @@ class ListingMediaSection extends StatelessWidget {
             durations: videoDurations,
             onRemoved: onVideoRemoved,
             onCoverChanged: onVideoCoverChanged,
+            onCoverBusy: onCoverBusy,
           ),
       ],
     );
@@ -110,6 +113,7 @@ class ListingMediaSection extends StatelessWidget {
 
 class _VideoMediaList extends StatelessWidget {
   const _VideoMediaList({
+    required this.onCoverBusy,
     required this.paths,
     required this.durations,
     required this.onRemoved,
@@ -117,6 +121,7 @@ class _VideoMediaList extends StatelessWidget {
   });
 
   final List<String> paths;
+  final ValueChanged<bool> onCoverBusy;
   final List<Duration> durations;
   final ValueChanged<int> onRemoved;
   final void Function(int index, String path) onCoverChanged;
@@ -131,6 +136,7 @@ class _VideoMediaList extends StatelessWidget {
           (index) => Padding(
             padding: EdgeInsets.only(right: 8.w),
             child: _VideoMediaCard(
+              onCoverBusy: onCoverBusy,
               path: paths[index],
               duration: index < durations.length
                   ? durations[index]
@@ -147,6 +153,7 @@ class _VideoMediaList extends StatelessWidget {
 
 class _VideoMediaCard extends StatefulWidget {
   const _VideoMediaCard({
+    required this.onCoverBusy,
     required this.path,
     required this.duration,
     required this.onRemoved,
@@ -154,6 +161,7 @@ class _VideoMediaCard extends StatefulWidget {
   });
 
   final String path;
+  final ValueChanged<bool> onCoverBusy;
   final Duration duration;
   final VoidCallback onRemoved;
   final ValueChanged<String> onCoverChanged;
@@ -184,6 +192,8 @@ class _VideoMediaCardState extends State<_VideoMediaCard> {
   }
 
   void _onPositionChanged(double value) {
+    _thumbnailRequest++;
+    widget.onCoverBusy(true);
     final position = value.round();
     setState(() => _positionMs = position);
     _thumbnailTimer?.cancel();
@@ -243,6 +253,8 @@ class _VideoMediaCardState extends State<_VideoMediaCard> {
             ),
           ),
         );
+    } finally {
+      if (mounted && request == _thumbnailRequest) widget.onCoverBusy(false);
     }
   }
 
@@ -306,6 +318,7 @@ class _VideoMediaCardState extends State<_VideoMediaCard> {
                         onChanged: _onPositionChanged,
                         onChangeEnd: (value) {
                           _thumbnailTimer?.cancel();
+                          widget.onCoverBusy(true);
                           _generateThumbnail(value.round());
                         },
                       ),

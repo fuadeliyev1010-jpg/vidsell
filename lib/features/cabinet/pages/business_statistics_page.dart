@@ -8,54 +8,36 @@ import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/features/cabinet/widgets/cabin_appbar.dart';
-import 'package:vidsell/features/discover/models/business_account.dart';
 import 'package:vidsell/features/discover/repositories/business_repository.dart';
-
+import 'package:vidsell/features/discover/utils/store_availability.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
+import 'package:vidsell/models/store/store_statistics.dart';
 
 class BusinessStatisticsPage extends StatefulWidget {
-  const BusinessStatisticsPage({super.key, required this.businessId});
-
-  final String businessId;
+  const BusinessStatisticsPage({super.key});
 
   @override
   State<BusinessStatisticsPage> createState() => _BusinessStatisticsPageState();
 }
 
 class _BusinessStatisticsPageState extends State<BusinessStatisticsPage> {
-  List<String> get _dayLabels => [
-    context.l10n.weekdayMondayShort,
-    context.l10n.weekdayTuesdayShort,
-    context.l10n.weekdayWednesdayShort,
-    context.l10n.weekdayThursdayShort,
-    context.l10n.weekdayFridayShort,
-    context.l10n.weekdaySaturdayShort,
-    context.l10n.weekdaySundayShort,
-  ];
-
-  late final BusinessRepository _repository;
-  late Future<BusinessAnalytics> _analyticsFuture;
-  String _period = '7d';
+  String _range = '7d';
+  late Future<StoreStatistics> _statisticsFuture;
 
   @override
   void initState() {
     super.initState();
-    _repository = context.read<BusinessRepository>();
-    _loadAnalytics();
+    _statisticsFuture = _fetchStatistics(_range);
   }
 
-  void _loadAnalytics() {
-    _analyticsFuture = _repository.fetchAnalytics(
-      widget.businessId,
-      period: _period,
-    );
-  }
+  Future<StoreStatistics> _fetchStatistics(String range) =>
+      context.read<BusinessRepository>().fetchMyStoreStatistics(range: range);
 
-  void _selectPeriod(String period) {
-    if (period == _period) return;
+  void _selectRange(String range) {
+    if (_range == range) return;
     setState(() {
-      _period = period;
-      _loadAnalytics();
+      _range = range;
+      _statisticsFuture = _fetchStatistics(range);
     });
   }
 
@@ -66,367 +48,364 @@ class _BusinessStatisticsPageState extends State<BusinessStatisticsPage> {
       appBar: CabinAppbar(title: context.l10n.statistics),
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: FutureBuilder<BusinessAnalytics>(
-                future: _analyticsFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return _buildErrorState(snapshot.error);
-                  }
-                  if (!snapshot.hasData) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColor.activeColor,
-                      ),
-                    );
-                  }
-                  return _buildStatistics(snapshot.data!);
-                },
-              ),
-            ),
-          ],
+        child: FutureBuilder<StoreStatistics>(
+          future: _statisticsFuture,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              final message = isStoreUnavailableUntilApproved(snapshot.error)
+                  ? context.l10n.storeAvailableAfterApproval
+                  : context.l10n.genericError;
+              return Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24.w),
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyle.mutedText.copyWith(fontSize: 14.sp),
+                  ),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(
+                child: CircularProgressIndicator(color: AppColor.activeColor),
+              );
+            }
+            return _buildStatistics(context, snapshot.data!);
+          },
         ),
       ),
       bottomNavigationBar: const BottomNavigation(currentNavIndex: 4),
     );
   }
 
-  Widget _buildStatistics(BusinessAnalytics analytics) {
+  Widget _buildStatistics(BuildContext context, StoreStatistics statistics) {
     return ListView(
-      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 18.h),
+      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 24.h),
       children: [
-        Row(
-          children: [
-            _buildPeriodButton(context.l10n.lastSevenDays, '7d'),
-            8.width,
-            _buildPeriodButton(context.l10n.lastThirtyDays, '30d'),
-          ],
-        ),
-        20.height,
+        _buildRangeSelector(context),
+        14.height,
         Row(
           children: [
             Expanded(
-              child: _buildSummaryCard(analytics.views, context.l10n.views),
-            ),
-            8.width,
-            Expanded(
-              child: _buildSummaryCard(
-                analytics.searches,
-                context.l10n.searches,
+              child: _StatisticsTotalCard(
+                value: statistics.views,
+                label: context.l10n.storeStatsViews,
               ),
             ),
             8.width,
             Expanded(
-              child: _buildSummaryCard(
-                analytics.messages,
-                context.l10n.messageSingular,
+              child: _StatisticsTotalCard(
+                value: statistics.calls,
+                label: context.l10n.storeStatsCalls,
+              ),
+            ),
+            8.width,
+            Expanded(
+              child: _StatisticsTotalCard(
+                value: statistics.messages,
+                label: context.l10n.messages,
               ),
             ),
           ],
         ),
-        16.height,
-        _buildChartSection(context.l10n.views, analytics.viewsByDay),
-        16.height,
-        _buildChartSection(context.l10n.searches, analytics.searchesByDay),
-        16.height,
-        _buildChartSection(
-          context.l10n.messageSingular,
-          analytics.messagesByDay,
+        14.height,
+        _StatisticsChartCard(
+          title: context.l10n.storeStatsViews,
+          points: statistics.series,
+          valueForPoint: (point) => point.views,
+        ),
+        10.height,
+        _StatisticsChartCard(
+          title: context.l10n.storeStatsCalls,
+          points: statistics.series,
+          valueForPoint: (point) => point.calls,
+        ),
+        10.height,
+        _StatisticsChartCard(
+          title: context.l10n.messages,
+          points: statistics.series,
+          valueForPoint: (point) => point.messages,
         ),
       ],
     );
   }
 
-  Widget _buildPeriodButton(String label, String period) {
-    final selected = _period == period;
-    return InkWell(
-      onTap: () => _selectPeriod(period),
-      borderRadius: BorderRadius.circular(10.r),
-      child: SizedBox(
-        height: 33.h,
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFF10202C) : AppColor.bgSurfaceColor,
-            border: Border.all(
-              color: selected ? AppColor.activeColor : Colors.transparent,
-            ),
-            borderRadius: BorderRadius.circular(10.r),
-          ),
-          child: Text(
-            label,
-            style: AppTextStyle.primaryText.copyWith(
-              color: selected
-                  ? AppColor.activeColor
-                  : AppColor.tertiaryTextColor,
-              fontSize: 12.sp,
+  Widget _buildRangeSelector(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(4.r),
+      decoration: BoxDecoration(
+        color: AppColor.bgSecondary,
+        borderRadius: BorderRadius.circular(12.r),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _RangeButton(
+              label: context.l10n.lastSevenDays,
+              selected: _range == '7d',
+              onPressed: () => _selectRange('7d'),
             ),
           ),
-        ),
+          Expanded(
+            child: _RangeButton(
+              label: context.l10n.lastThirtyDays,
+              selected: _range == '30d',
+              onPressed: () => _selectRange('30d'),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildSummaryCard(int value, String label) {
+class _RangeButton extends StatelessWidget {
+  const _RangeButton({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: selected ? Colors.white : AppColor.secondaryTextColor,
+      backgroundColor: selected ? AppColor.activeColor : Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9.r)),
+      padding: EdgeInsets.symmetric(vertical: 10.h, horizontal: 8.w),
+    ),
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.primaryText.copyWith(
+        color: selected ? Colors.white : AppColor.secondaryTextColor,
+        fontSize: 12.sp,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+class _StatisticsTotalCard extends StatelessWidget {
+  const _StatisticsTotalCard({required this.value, required this.label});
+
+  final int? value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(minHeight: 82.h),
+    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 12.h),
+    decoration: BoxDecoration(
+      color: AppColor.bgSecondary,
+      borderRadius: BorderRadius.circular(12.r),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${value ?? 0}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.primaryText.copyWith(
+            color: Colors.white,
+            fontSize: 18.sp,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        5.height,
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.mutedText.copyWith(fontSize: 11.sp),
+        ),
+      ],
+    ),
+  );
+}
+
+class _StatisticsChartCard extends StatelessWidget {
+  const _StatisticsChartCard({
+    required this.title,
+    required this.points,
+    required this.valueForPoint,
+  });
+
+  final String title;
+  final List<DailyPoint> points;
+  final int? Function(DailyPoint) valueForPoint;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = points.map(valueForPoint).toList(growable: false);
+    final hasDailyValues = values.any((value) => value != null);
+
     return Container(
-      height: 58.h,
-      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
+      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 10.h),
       decoration: BoxDecoration(
         color: AppColor.bgSecondary,
-        borderRadius: BorderRadius.circular(11.r),
+        borderRadius: BorderRadius.circular(12.r),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _formatCount(value),
+            title,
             style: AppTextStyle.primaryText.copyWith(
               color: Colors.white,
-              fontSize: 16.sp,
+              fontSize: 14.sp,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          Text(label, style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp)),
+          8.height,
+          if (!hasDailyValues)
+            SizedBox(
+              height: 110.h,
+              child: Center(
+                child: Text(
+                  context.l10n.businessStatsEmpty,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyle.mutedText.copyWith(fontSize: 12.sp),
+                ),
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 122.h,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _StatisticsBarChartPainter(
+                  values: values.map((value) => value ?? 0).toList(),
+                  labelStyle: AppTextStyle.mutedText.copyWith(fontSize: 9.sp),
+                ),
+              ),
+            ),
+            4.height,
+            _buildDateLabels(context),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildChartSection(String title, List<int> dailyValues) {
-    final values = _chartValues(dailyValues);
-    final labels = _chartLabels(dailyValues.length, values.length);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildDateLabels(BuildContext context) {
+    if (points.length > 7) {
+      final indices = <int>{0, 5, 10, 15, 20, 25, points.length - 1}
+          .where((index) => index < points.length)
+          .toList()
+        ..sort();
+      return Row(
+        children: [
+          for (final index in indices)
+            Expanded(
+              child: Text(
+                '${points[index].date?.day ?? ''}',
+                textAlign: TextAlign.center,
+                style: AppTextStyle.mutedText.copyWith(fontSize: 9.sp),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Row(
       children: [
-        Text(
-          title,
-          style: AppTextStyle.primaryText.copyWith(
-            color: Colors.white,
-            fontSize: 16.sp,
+        for (final point in points)
+          Expanded(
+            child: Text(
+              _weekdayLabel(context, point.date?.weekday),
+              textAlign: TextAlign.center,
+              style: AppTextStyle.mutedText.copyWith(fontSize: 9.sp),
+            ),
           ),
-        ),
-        14.height,
-        Container(
-          padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 12.h),
-          decoration: BoxDecoration(
-            color: AppColor.bgSurfaceColor,
-            borderRadius: BorderRadius.circular(13.r),
-          ),
-          child: values.isEmpty
-              ? SizedBox(
-                  height: 100.h,
-                  child: Center(
-                    child: Text(
-                      context.l10n.noDailyStats,
-                      style: AppTextStyle.mutedText.copyWith(fontSize: 9.sp),
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    SizedBox(
-                      height: 205.h,
-                      width: double.infinity,
-                      child: CustomPaint(
-                        painter: _StatisticsChartPainter(
-                          values: values,
-                          barColor: AppColor.activeColor,
-                          labelColor: AppColor.tertiaryTextColor,
-                        ),
-                      ),
-                    ),
-                    2.height,
-                    Row(
-                      children: List.generate(values.length, (index) {
-                        return Expanded(
-                          child: Text(
-                            labels[index],
-                            textAlign: TextAlign.center,
-                            style: AppTextStyle.mutedText.copyWith(
-                              fontSize: 10.sp,
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
-                ),
-        ),
       ],
     );
   }
 
-  List<int> _chartValues(List<int> values) {
-    if (values.length <= 7) return values;
-    final buckets = List<int>.filled(7, 0);
-    for (var index = 0; index < values.length; index++) {
-      final bucket = index * 7 ~/ values.length;
-      buckets[bucket] += values[index];
-    }
-    return buckets;
-  }
-
-  List<String> _chartLabels(int originalLength, int bucketCount) {
-    if (originalLength <= 7) {
-      return List.generate(
-        bucketCount,
-        (index) => _dayLabels[index % _dayLabels.length],
-      );
-    }
-    return List.generate(bucketCount, (index) {
-      final start = (index * originalLength + bucketCount - 1) ~/ bucketCount;
-      final end =
-          ((index + 1) * originalLength + bucketCount - 1) ~/ bucketCount - 1;
-      return '${start + 1}-${end + 1}';
-    });
-  }
-
-  Widget _buildErrorState(Object? error) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              context.l10n.businessStatsError,
-              textAlign: TextAlign.center,
-              style: AppTextStyle.primaryText.copyWith(
-                color: Colors.white,
-                fontSize: 13.sp,
-              ),
-            ),
-            8.height,
-            Text(
-              '$error',
-              textAlign: TextAlign.center,
-              style: AppTextStyle.mutedText.copyWith(fontSize: 10.sp),
-            ),
-            8.height,
-            TextButton(
-              onPressed: () => setState(_loadAnalytics),
-              child: Text(
-                context.l10n.retryAgain,
-                style: TextStyle(color: AppColor.activeColor, fontSize: 11.sp),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _formatCount(int value) {
-    final text = value.toString();
-    final buffer = StringBuffer();
-    for (var index = 0; index < text.length; index++) {
-      if (index > 0 && (text.length - index) % 3 == 0) buffer.write(',');
-      buffer.write(text[index]);
-    }
-    return buffer.toString();
-  }
+  String _weekdayLabel(BuildContext context, int? weekday) => switch (weekday) {
+    DateTime.monday => context.l10n.weekdayMondayShort,
+    DateTime.tuesday => context.l10n.weekdayTuesdayShort,
+    DateTime.wednesday => context.l10n.weekdayWednesdayShort,
+    DateTime.thursday => context.l10n.weekdayThursdayShort,
+    DateTime.friday => context.l10n.weekdayFridayShort,
+    DateTime.saturday => context.l10n.weekdaySaturdayShort,
+    DateTime.sunday => context.l10n.weekdaySundayShort,
+    _ => '',
+  };
 }
 
-class _StatisticsChartPainter extends CustomPainter {
-  const _StatisticsChartPainter({
+class _StatisticsBarChartPainter extends CustomPainter {
+  const _StatisticsBarChartPainter({
     required this.values,
-    required this.barColor,
-    required this.labelColor,
+    required this.labelStyle,
   });
 
   final List<int> values;
-  final Color barColor;
-  final Color labelColor;
+  final TextStyle labelStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (values.isEmpty) return;
 
-    const leftGutter = 26.0;
-    const rightGutter = 2.0;
-    const topGutter = 4.0;
-    const bottomGutter = 4.0;
-    final chartWidth = size.width - leftGutter - rightGutter;
-    final chartHeight = size.height - topGutter - bottomGutter;
-    final maximum = values.reduce(math.max);
-    final axisMaximum = _axisMaximum(maximum);
+    const leftInset = 31.0;
+    const rightInset = 4.0;
+    const topInset = 8.0;
+    const bottomInset = 8.0;
+    final plotWidth = size.width - leftInset - rightInset;
+    final plotHeight = size.height - topInset - bottomInset;
+    if (plotWidth <= 0 || plotHeight <= 0) return;
+
+    final maxValue = math
+        .max(1, values.reduce((left, right) => left > right ? left : right))
+        .toDouble();
     final gridPaint = Paint()
-      ..color = const Color(0xFF3A414D)
-      ..strokeWidth = 0.7
-      ..style = PaintingStyle.stroke;
-    final barPaint = Paint()
-      ..color = barColor.withValues(alpha: 0.55)
-      ..style = PaintingStyle.fill;
-    final highlightedBarPaint = Paint()
-      ..color = barColor
-      ..style = PaintingStyle.fill;
-    final textStyle = TextStyle(
-      color: labelColor.withValues(alpha: 0.75),
-      fontSize: 7.sp,
-    );
-
-    for (var line = 0; line < 3; line++) {
-      final fraction = line / 2;
-      final y = topGutter + chartHeight * fraction;
-      canvas.drawLine(
-        Offset(leftGutter, y),
-        Offset(size.width - rightGutter, y),
-        gridPaint,
-      );
-      final axisValue = (axisMaximum * (1 - fraction)).round();
-      final textPainter = TextPainter(
-        text: TextSpan(text: _formatAxisValue(axisValue), style: textStyle),
+      ..color = Colors.white.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    for (var line = 0; line <= 3; line++) {
+      final y = topInset + plotHeight * line / 3;
+      for (var x = leftInset; x < leftInset + plotWidth; x += 7) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + 4, leftInset + plotWidth).toDouble(), y),
+          gridPaint,
+        );
+      }
+      final tick = (maxValue * (3 - line) / 3).round();
+      final painter = TextPainter(
+        text: TextSpan(text: '$tick', style: labelStyle),
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: leftGutter - 3);
-      textPainter.paint(canvas, Offset(0, y - textPainter.height / 2));
+      )..layout();
+      painter.paint(canvas, Offset(0, y - painter.height / 2));
     }
 
-    final slotWidth = chartWidth / values.length;
-    final barWidth = math.min(slotWidth * 0.72, 28.w);
+    final barPaint = Paint()
+      ..color = AppColor.activeColor
+      ..style = PaintingStyle.fill;
+    final slotWidth = plotWidth / values.length;
+    final barWidth = math.min(14.0, slotWidth * 0.58).toDouble();
     for (var index = 0; index < values.length; index++) {
-      final value = values[index];
-      final barHeight = chartHeight * value / axisMaximum;
-      final left = leftGutter + slotWidth * index + (slotWidth - barWidth) / 2;
-      final top = topGutter + chartHeight - barHeight;
-      final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(left, top, barWidth, barHeight),
-        topLeft: Radius.circular(4.r),
-        topRight: Radius.circular(4.r),
-      );
+      final barHeight = plotHeight * values[index] / maxValue;
+      final left = leftInset + slotWidth * index + (slotWidth - barWidth) / 2;
+      final top = topInset + plotHeight - barHeight;
       canvas.drawRRect(
-        rect,
-        index == values.length - 1 ? highlightedBarPaint : barPaint,
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, barWidth, barHeight),
+          const Radius.circular(3),
+        ),
+        barPaint,
       );
     }
-  }
-
-  int _axisMaximum(int value) {
-    if (value <= 0) return 1;
-    final magnitude = math.pow(10, (math.log(value) / math.ln10).floor());
-    final normalized = value / magnitude;
-    final rounded = normalized <= 1
-        ? 1
-        : normalized <= 2
-        ? 2
-        : normalized <= 5
-        ? 5
-        : 10;
-    return (rounded * magnitude).ceil();
-  }
-
-  String _formatAxisValue(int value) {
-    if (value >= 1000) {
-      final thousands = value / 1000;
-      return '${thousands == thousands.roundToDouble() ? thousands.toInt() : thousands}k';
-    }
-    return '$value';
   }
 
   @override
-  bool shouldRepaint(covariant _StatisticsChartPainter oldDelegate) =>
-      oldDelegate.values != values ||
-      oldDelegate.barColor != barColor ||
-      oldDelegate.labelColor != labelColor;
+  bool shouldRepaint(covariant _StatisticsBarChartPainter oldDelegate) =>
+      oldDelegate.values != values || oldDelegate.labelStyle != labelStyle;
 }

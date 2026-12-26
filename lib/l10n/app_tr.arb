@@ -123,6 +123,27 @@
   "boost": "Öne çıkar",
   "included": "Dahil",
   "accountDelete": "Hesabı sil",
+  "accountDeleteConsequences": "Hesabınız silindiğinde ilanlarınız, mağazanız ve favorileriniz kaldırılır. Bu işlem geri alınamaz.",
+  "changePhone": "Telefon numarasını değiştir",
+  "changePassword": "Şifreyi değiştir",
+  "currentPassword": "Mevcut şifre",
+  "newPassword": "Yeni şifre",
+  "currentPasswordRequired": "Mevcut şifrenizi girin.",
+  "passwordMinimumLength": "Şifre en az 8 karakter olmalıdır.",
+  "passwordMaximumLength": "Şifre en fazla 72 karakter olmalıdır.",
+  "passwordSessionsRevoked": "Şifrenizi değiştirdikten sonra tüm oturumlar kapatılır ve yeniden giriş yapmanız gerekir.",
+  "phoneSessionsRevoked": "Telefon numaranızı değiştirdikten sonra tüm oturumlar kapatılır ve yeniden giriş yapmanız gerekir.",
+  "phoneNumberInvalid": "Geçerli bir ülke kodu ve 7-15 haneli telefon numarası girin.",
+  "countryCode": "Ülke kodu",
+  "phoneNumber": "Telefon numarası",
+  "phoneOtpSendLimit": "10 dakika içinde en fazla 3 doğrulama kodu isteyebilirsiniz.",
+  "phoneOtpAttemptLimit": "Doğrulama kodunu en fazla 5 kez deneyebilirsiniz.",
+  "phoneCodeInvalid": "6 haneli doğrulama kodunu girin.",
+  "sendVerificationCode": "Doğrulama kodu gönder",
+  "verificationCode": "Doğrulama kodu",
+  "confirm": "Onayla",
+  "messageDeleteOwn": "Mesajı sil",
+  "messageDeleteSelected": "Seçili mesajları sil",
   "accountDeleteConfirm": "Mağaza hesabı silinsin mi?",
   "storeDelete": "Mağazayı sil",
   "storeUnavailable": "Mağaza düzenleme henüz desteklenmiyor.",
@@ -140,8 +161,15 @@
   "wallet": "Cüzdan",
   "walletBalance": "Cüzdan bakiyeniz",
   "topUpBalance": "Bakiye yükle",
-  "amountAzn": "Tutar (AZN)",
-  "amountRangeError": "1-5000 AZN arasında bir tutar girin",
+  "amountAzn": "Tutar",
+  "amountRangeError": "1-100000 {currency} arasında bir tutar girin",
+  "@amountRangeError": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
   "cardholderName": "Ad, soyad",
   "cardNumber": "Kart numarası",
   "month": "Ay",
@@ -186,6 +214,12 @@
   "sort": "Sıralama",
   "activate": "Etkinleştir",
   "pauseListing": "İlanı pasife al",
+  "listingActivatedSuccess": "İlan başarıyla aktifleştirildi.",
+  "listingDeactivatedSuccess": "İlan pasife alındı.",
+  "listingDeletedSuccess": "İlan silindi.",
+  "confirmDeleteListingTitle": "İlan silinsin mi?",
+  "confirmDeleteListingMessage": "Bu ilanı silmek istediğinizden emin misiniz?",
+  "listingStatusTransitionNotAllowed": "İlanın mevcut durumu değiştirilemiyor.",
   "listingIdLabel": "İlan kimliği",
   "deleteAccountWarning": "Bu işlem mağaza hesabınızı ve profil bilgilerinizi siler. Kişisel hesabınız silinmez.",
   "dismiss": "Kapat",
@@ -203,6 +237,17 @@
   "privacy": "Gizlilik politikası",
   "searchPlaceholder": "Arama",
   "storeListings": "Bu kullanıcının tüm ilanları",
+  "individualSellerLabel": "Bireysel satıcı",
+  "favoriteSummaryCounts": "İlanlar: {listings} · Aramalar: {searches} · Mağazalar: {stores}",
+  "reportMisleading": "Yanıltıcı bilgi",
+  "storeDirectoryUnavailable": "Mağaza listesi API'de mevcut değil.",
+  "@favoriteSummaryCounts": {
+    "placeholders": {
+      "listings": {"type": "int"},
+      "searches": {"type": "int"},
+      "stores": {"type": "int"}
+    }
+  },
   "blockedSeller": "Bu kullanıcı engellendi. İlanlarını görmek için engelini kaldırın.",
   "sellerHours": "Çalışma saatleri",
   "storeProfileTab": "Profil",
@@ -297,7 +342,7 @@
   "noStore": "Mağazanız yok",
   "createStorePrompt": "İşletmeniz için özel bir mağaza sayfası oluşturun. Çıkış yapmadan hesaplar arasında geçiş yapabilirsiniz.",
   "accountIdLabel": "ID: {id}",
-  "zeroBalance": "0 AZN",
+  "zeroBalance": "0",
   "efficiency": "Performans",
   "clearFilter": "Filtreyi temizle",
   "sellProductPrompt": "Satmak istediğiniz ürün veya hizmeti ekleyin.",
@@ -389,12 +434,92 @@
   "listingMediaRequired": "İlanınıza en az bir fotoğraf veya video ekleyin.",
   "listingService": "Hizmet",
   "amountToPay": "Ödenecek tutar",
+  "promotionContinue": "Devam et",
+  "@promotionFreeQuotaBadge": {
+    "description": "Remaining free uses and total included uses for a promotion plan",
+    "placeholders": {
+      "remaining": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "promotionFreeQuotaBadge": "{remaining}/{total} ücretsiz",
+  "@promotionQuotaLimit": {
+    "description": "Free quota summary for a promotion plan",
+    "placeholders": {
+      "label": {"type": "String"},
+      "remaining": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "promotionQuotaLimit": "{label} ücretsiz limit: {remaining}/{total} kaldı",
+  "@promotionRenewsAt": {
+    "description": "Promotion limit renewal date",
+    "placeholders": {"date": {"type": "String"}}
+  },
+  "promotionRenewsAt": "Yenilenir {date}",
+  "promotionPay": "Öde",
+  "promotionNoService": "Hizmet seçilmedi",
+  "promotionInsufficientBalance": "Bakiye yetersiz",
+  "promotionServicesUnavailable": "Şu anda tanıtım hizmeti bulunmuyor.",
+  "promotionRefreshWarning": "İşlem tamamlandı ancak bilgiler yenilenemedi.",
+  "boostPackageLabel": "{repeats} dəfə ({hours} saatdan bir)",
+  "@boostPackageLabel": {
+    "placeholders": {
+      "repeats": {"type": "int"},
+      "hours": {"type": "int"}
+    }
+  },
+  "listingModerationTitle": "Elan moderasiyaya göndərildi",
+  "listingModerationSummaryListing": "Elan",
+  "listingModerationSummaryService": "Xidmət",
+  "listingModerationSummaryStatus": "Status",
+  "listingModerationMyListings": "Elanlarım",
+  "listingModerationHome": "Ana səhifə",
+  "promotionPurchaseSuccessTitle": "Tanıtım hizmeti satın alındı",
+  "activeListingStatus": "AKTİF",
+  "underReviewListingStatus": "MODERASİYADA",
+  "listingAmountDue": "Ödəniləcək",
+  "listingPostedSuccessTitle": "İlan yayınlandı",
+  "listingPaidLabel": "Ödenen",
+  "viewMyListings": "İlanlarımı gör",
   "listingHome": "Ana sayfa",
+  "brands": "Markalar",
+  "clearFilters": "Filtreleri temizle",
+  "sellerType": "Satıcı tipi",
+  "sellerTypeIndividual": "Bireysel",
+  "sellerTypeStore": "Mağaza",
+  "cannotMessageYourself": "Kendinize mesaj gönderemezsiniz.",
+  "permissionDenied": "Bu işlem için yetkiniz yok.",
+  "storeTitleLabel": "İşletme ünvanı",
+  "legalTitle": "Ünvan",
+  "imageUploadProgress": "Görsel yükleniyor: {percent}%",
+  "@imageUploadProgress": {
+    "placeholders": {
+      "percent": {"type": "int"}
+    }
+  },
+  "imageUploadFailed": "Görsel yüklenemedi. Lütfen tekrar deneyin.",
+  "invalidEmailAddress": "Geçerli bir e-posta adresi girin.",
+  "callFailed": "Telefon uygulaması açılamadı.",
+  "storeFieldsSavedLocallyNote": "Bu bilgi backend desteklendiğinde kaydedilecek.",
+  "storePhoneNotVerified": "Mağaza oluşturmak için doğrulanmış bir telefon numarası gerekir.",
+  "storeApplicationAlreadyExists": "Bu hesap için zaten bir mağaza başvurusu var.",
+  "storeApplicationValidationFailed": "Mağaza başvurusunda geçersiz alanlar var. Zorunlu bilgileri kontrol edip tekrar deneyin.",
+  "storeApplicationDetailsNotSaved": "Mağaza bilgileri kaydedilemedi",
+  "storeApplicationPartialFailure": "Başvuru durumu {status}, ancak ek bilgiler kaydedilmedi (HTTP {httpStatus}, kod {code}). Taslağınız korundu. Şimdi veya daha sonra Mağazayı düzenle bölümünden tekrar deneyin.",
+  "@storeApplicationPartialFailure": {
+    "placeholders": {
+      "status": {"type": "String"},
+      "httpStatus": {"type": "String"},
+      "code": {"type": "String"}
+    }
+  },
   "listingSummary": "İlan",
   "listingPriceLabel": "Fiyat",
+  "listingPriceMustBePositive": "Fiyat 0'dan büyük olmalıdır.",
   "newCondition": "Yeni",
   "moderationStatus": "İNCELEMEDE",
-  "zeroAmountAzn": "0,00 AZN",
+  "zeroAmountAzn": "0,00",
   "activateVip": "VIP'yi etkinleştir",
   "activatePremium": "Premium'u etkinleştir",
   "standardService": "Standart",
@@ -578,6 +703,7 @@
   ,"passwordMinLength": "Şifre en az {count} karakter olmalıdır"
   ,"@passwordMinLength": {"placeholders": {"count": {"type": "int"}}}
   ,"passwordsMismatch": "Şifreler eşleşmiyor"
+  ,"passwordResetComplete": "Şifreniz güncellendi. Artık giriş yapabilirsiniz."
   ,"passwordUnchangedHint": "Değiştirmek istemiyorsanız boş bırakın"
   ,"confirm": "Onayla"
   ,"profileUpdateFailed": "Profil güncellenemedi: {error}"
@@ -597,6 +723,7 @@
   ,"storeStatusInactive": "Pasif"
   ,"storeStatusSuspended": "Askıya alındı"
   ,"storeStatusRejected": "Reddedildi"
+  ,"storeAvailableAfterApproval": "Mağaza onaylandıktan sonra görüntülenebilir."
   ,"storePendingApproval": "Onay bekliyor"
   ,"storePanelActive": "Mağaza paneliniz etkin. İstediğiniz zaman geri dönebilirsiniz."
   ,"storeUnderReview": "Mağazanız inceleniyor. Onaylandıktan sonra mağaza paneline erişebilirsiniz."
@@ -616,6 +743,8 @@
   ,"lastSevenDays": "Son 7 gün"
   ,"lastThirtyDays": "Son 30 gün"
   ,"searches": "Aramalar"
+  ,"storeStatsViews": "İzlenme"
+  ,"storeStatsCalls": "Arama"
   ,"messageSingular": "Mesaj"
   ,"activeListingsCount": "Aktif ({count})"
   ,"@activeListingsCount": {"placeholders": {"count": {"type": "int"}}}
@@ -714,6 +843,13 @@
   ,"listingStatusRejected": "Reddedildi"
   ,"listingStatusExpired": "Süresi doldu"
   ,"listingStatusSold": "Satıldı"
+  ,"phoneNumberUnavailable": "Telefon numarası mevcut değil"
+  ,"markListingSold": "Satıldı olarak işaretle"
+  ,"confirmMarkListingSold": "Bu ilanı satıldı olarak işaretlemek istiyor musunuz?"
+  ,"listingMarkedSold": "İlan satıldı olarak işaretlendi"
+  ,"soldListingsCount": "Satıldı ({count})"
+  ,"@soldListingsCount": {"placeholders": {"count": {"type": "int"}}}
+  ,"emptySoldListings": "Satılmış ilanınız yok"
   ,"listingStatusDeleted": "Silindi"
   ,"listingStatusDraft": "Taslak"
   ,"listingStatusUnknown": "Bilinmiyor"
@@ -730,7 +866,8 @@
   ,"storeVisibleDescription": "Mağazanız ve ilanlarınız müşterilere yeniden görünür."
   ,"storeDisableAction": "Mağazayı devre dışı bırak"
   ,"storeEnableAction": "Mağazayı etkinleştir"
-  ,"storeVisibilityHelp": "Müşterilerin mağazanızı nasıl gördüğünü önizleyin."
+  ,"storeVisibilityHelp": "Kullanıcıların mağazanızı nasıl gördüğünü kontrol edin."
+  ,"storeProfilePreviewTitle": "Mağaza profilini görüntüle"
   ,"viewMyStore": "Mağazamı görüntüle"
   ,"storeEnableConfirm": "Mağazanız yeniden etkinleştirilsin mi?"
   ,"storeDisableConfirm": "Mağazanız devre dışı bırakılsın mı?"
@@ -758,6 +895,13 @@
   ,"storeLogoTitle": "Mağaza logosu"
   ,"storeBannerTitle": "Mağaza banner'ı"
   ,"businessEditAddress": "Adres"
+  ,"mapChooseAddress": "Mağaza konumunu seçin"
+  ,"mapUseThisLocation": "Bu konumu kullan"
+  ,"mapSelectCityFirst": "Adres seçmeden önce Türkiye'den bir şehir seçin."
+  ,"mapGeocodingFailed": "Konum bulunamadı. Bağlantınızı kontrol edip tekrar deneyin."
+  ,"mapLocationOutsideCity": "Seçili şehrin içinden bir konum seçin."
+  ,"mapLocationNoAddress": "Burada bir sokak adresi bulunamadı. Haritayı taşıyıp tekrar deneyin."
+  ,"mapAttribution": "© OpenStreetMap katkıda bulunanlar"
   ,"businessContactNumber": "İletişim numarası"
   ,"saveChanges": "Değişiklikleri kaydet"
   ,"storeInfo": "Mağaza profili"
@@ -782,4 +926,42 @@
   ,"districtSahil": "Sahil"
   ,"districtYasamal": "Yasamal"
   ,"districtGanjlik": "Gənclik"
+  ,"paymentMethod": "Ödeme yöntemi"
+  ,"paymentMethodCard": "Kart"
+  ,"paymentMethodBankTransfer": "Banka havalesi"
+  ,"topUpPaymentAmount": "Ödeme tutarı"
+  ,"merchantTaxIdLabel": "Vergi Kimlik No"
+  ,"merchantContactNumberLabel": "İletişim numarası"
+  ,"cardholderNameLabel": "Ad Soyad"
+  ,"cardNumberLabel": "Kart Numarası"
+  ,"cardExpiryMonthLabel": "Ay"
+  ,"cardExpiryYearLabel": "Yıl"
+  ,"cardCvvLabel": "CVV"
+  ,"topUpTestNotice": "Test sürümü: kart bilgileri kaydedilmez."
+  ,"bankTransferPay": "Banka havalesi ile öde"
+  ,"topUpConfirm": "Onayla"
+  ,"topUpNameRequired": "Ad Soyad alanı zorunludur."
+  ,"topUpCardNumberInvalid": "Kart numarası 16 haneli olmalıdır."
+  ,"topUpExpiryMonthInvalid": "Ay 01-12 arasında olmalıdır."
+  ,"topUpExpiryYearInvalid": "Yıl 2 haneli olmalıdır."
+  ,"topUpCvvInvalid": "CVV 3 veya 4 haneli olmalıdır."
+  ,"topUpPaymentUnavailable": "Ödeme şu anda kullanılamıyor."
+  ,"topUpSuccessMessage": "Bakiye yükleme başarılı."
+  ,"bankTransferTitle": "Banka havalesi ile ödeme"
+  ,"topUpStatusPending": "Ödeme bekleniyor"
+  ,"topUpStatusCompleted": "Tamamlandı"
+  ,"topUpStatusFailed": "Ödeme başarısız"
+  ,"topUpStatusExpired": "Süresi doldu"
+  ,"topUpInvoiceNumber": "Fatura: {number}"
+  ,"@topUpInvoiceNumber": {"placeholders": {"number": {"type": "String"}}}
+  ,"checkPaymentStatus": "Ödeme durumunu kontrol et"
+  ,"walletInsufficientBalance": "Cüzdan bakiyeniz yetersiz. Devam etmek için bakiye yükleyin."
+  ,"freeDailyPromotions": "Bugün {count} ücretsiz tanıtım hakkı"
+  ,"@freeDailyPromotions": {"placeholders": {"count": {"type": "int"}}}
+  ,"sellerType": "Satıcı türü"
+  ,"individual": "Bireysel"
+  ,"store": "Mağaza"
+  ,"listingCreatedActive": "İlanınız yayında"
+  ,"listingCreatedActiveDescription": "Ürününüz artık müşterilere gösteriliyor."
+  ,"listingCreatedVideoFailed": "İlanınız oluşturuldu ancak videosu eklenemedi."
 }

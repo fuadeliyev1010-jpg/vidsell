@@ -1,11 +1,14 @@
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/page_response_parser.dart';
+import 'package:vidsell/core/network/api_response_parser.dart';
 import 'package:vidsell/features/discover/models/engagement_item.dart';
 import 'package:vidsell/features/discover/models/saved_search.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
 import 'package:vidsell/models/common/page_response.dart';
 import 'package:vidsell/models/social/comment.dart';
 import 'package:vidsell/models/social/favorite.dart';
+import 'package:vidsell/models/social/favorite_summary.dart';
+import 'package:vidsell/models/social/blocked_user.dart';
 import 'package:vidsell/models/social/like.dart';
 import 'package:vidsell/models/social/report_request.dart';
 import 'package:vidsell/models/social/review.dart';
@@ -19,8 +22,16 @@ class ApiEngagementRepository implements EngagementRepository {
 
   @override
   Future<List<Favorite>> fetchFavoriteModels() async {
-    final data = await _client.get('/me/favorites');
-    return parsePage(data, Favorite.fromJson, itemKey: 'favorites').items;
+    return _allPages(
+      '/favorites',
+      (json) => Favorite.fromJson(json, mediaOrigin: _client.mediaOrigin),
+    );
+  }
+
+  @override
+  Future<FavoriteSummary> fetchFavoriteSummary() async {
+    final data = await _client.get('/favorites/summary');
+    return FavoriteSummary.fromJson(parseApiObject(data));
   }
 
   @override
@@ -28,13 +39,33 @@ class ApiEngagementRepository implements EngagementRepository {
     required String videoId,
     required bool liked,
   }) async {
-    final data = liked
-        ? await _client.post('/videos/$videoId/like')
-        : await _client.delete('/videos/$videoId/like');
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid video like response.');
+    if (!liked) {
+      await _client.delete('/videos/$videoId/like');
+      final latestLikes = await fetchVideoLikes(videoId);
+      return LikeResponse(
+        videoId: videoId,
+        liked: false,
+        likeCount: latestLikes.likeCount,
+      );
     }
-    return LikeResponse.fromJson(data);
+    final data = await _client.post('/videos/$videoId/like');
+    return LikeResponse.fromJson(parseApiObject(data));
+  }
+
+  @override
+  Future<VideoLikePage> fetchVideoLikes(String videoId, {int page = 1}) async {
+    final data = await _client.get(
+      '/videos/$videoId/likes',
+      queryParameters: {'page': page, 'size': 20},
+    );
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid video likes response.');
+    }
+    return VideoLikePage.fromJson(
+      data,
+      requestedPage: page,
+      mediaOrigin: _client.mediaOrigin,
+    );
   }
 
   @override
@@ -44,13 +75,12 @@ class ApiEngagementRepository implements EngagementRepository {
   }) async {
     final data = await _client.get(
       '/videos/$videoId/comments',
-      queryParameters: {'page': page - 1},
+      queryParameters: {'page': page, 'size': 20},
     );
     return parsePage(
       data,
-      Comment.fromJson,
+      (json) => Comment.fromJson(json, mediaOrigin: _client.mediaOrigin),
       requestedPage: page,
-      itemKey: 'comments',
     );
   }
 
@@ -63,15 +93,15 @@ class ApiEngagementRepository implements EngagementRepository {
       '/videos/$videoId/comments',
       data: {'content': content},
     );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid comment response.');
-    }
-    return Comment.fromJson(data);
+    return Comment.fromJson(
+      parseApiObject(data),
+      mediaOrigin: _client.mediaOrigin,
+    );
   }
 
   @override
-  Future<void> deleteVideoComment(String commentId) async {
-    await _client.delete('/comments/$commentId');
+  Future<void> deleteVideoComment(String videoId, String commentId) async {
+    await _client.delete('/videos/$videoId/comments/$commentId');
   }
 
   @override
@@ -81,15 +111,15 @@ class ApiEngagementRepository implements EngagementRepository {
   }) async {
     final data = await _client.get(
       '/products/$productId/reviews',
-      queryParameters: {'page': page - 1},
+      queryParameters: {'page': page, 'size': 20},
     );
     final pageResponse = parsePage(
       data,
-      Review.fromJson,
+      (json) => Review.fromJson(json, mediaOrigin: _client.mediaOrigin),
       requestedPage: page,
       itemKey: 'reviews',
     );
-    final envelope = data is Map<String, dynamic> ? data : const {};
+    final envelope = parseApiObject(data);
     return ReviewPage(
       averageRating: _double(envelope['averageRating']),
       reviewCount: _int(envelope['reviewCount'], pageResponse.totalElements),
@@ -103,14 +133,21 @@ class ApiEngagementRepository implements EngagementRepository {
     required double rating,
     required String comment,
   }) async {
+    if (rating < 1 || rating > 5 || rating != rating.roundToDouble()) {
+      throw ArgumentError.value(
+        rating,
+        'rating',
+        'Rating must be an integer from 1 to 5.',
+      );
+    }
     final data = await _client.post(
       '/products/$productId/reviews',
-      data: {'rating': rating, 'comment': comment},
+      data: {'rating': rating.toInt(), 'comment': comment},
     );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid review response.');
-    }
-    return Review.fromJson(data);
+    return Review.fromJson(
+      parseApiObject(data),
+      mediaOrigin: _client.mediaOrigin,
+    );
   }
 
   @override
@@ -118,7 +155,7 @@ class ApiEngagementRepository implements EngagementRepository {
     required String listingId,
     required ReportRequest request,
   }) async {
-    await _client.post('/listings/$listingId/reports', data: request.toJson());
+    await _client.post('/products/$listingId/report', data: request.toJson());
   }
 
   @override
@@ -144,19 +181,24 @@ class ApiEngagementRepository implements EngagementRepository {
     EngagementItem? item,
   }) async {
     if (enabled) {
-      await _client.post('/listings/$listingId/favorite');
+      await _client.post('/favorites/$listingId');
     } else {
-      await _client.delete('/listings/$listingId/favorite');
+      await _client.delete('/favorites/$listingId');
     }
   }
 
   @override
   Future<void> clearFavorites() async {
-    await _client.delete('/me/favorites');
+    for (final favorite in await fetchFavoriteModels()) {
+      await setFavorite(favorite.id, false);
+    }
   }
 
   @override
-  Future<List<EngagementItem>> fetchFollowedStores() => _items('/me/follows');
+  Future<List<EngagementItem>> fetchFollowedStores() => _allPages(
+    '/storefronts/following',
+    (json) => EngagementItem.fromJson(json, mediaOrigin: _client.mediaOrigin),
+  );
 
   @override
   Future<void> setFollowing(
@@ -165,33 +207,50 @@ class ApiEngagementRepository implements EngagementRepository {
     EngagementItem? item,
   }) async {
     if (enabled) {
-      await _client.post('/stores/$storeId/follow');
+      await _client.post('/storefronts/$storeId/follow');
     } else {
-      await _client.delete('/stores/$storeId/follow');
+      await _client.delete('/storefronts/$storeId/follow');
     }
   }
 
   @override
+  Future<void> recordStoreCall(String storeId) async {
+    await _client.post('/storefronts/$storeId/call-log');
+  }
+
+  @override
   Future<void> clearFollowedStores() async {
-    await _client.delete('/me/follows');
+    for (final store in await fetchFollowedStores()) {
+      await setFollowing(store.id, false);
+    }
+  }
+
+  @override
+  Future<List<SavedSearch>> fetchSearchHistory({String? submittedQuery}) async {
+    final data = await _client.get('/search/history');
+    if (data is! Map || data['items'] is! List) {
+      throw const FormatException('Invalid search history response.');
+    }
+    return (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(SavedSearch.fromJson)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> clearSearchHistory() async {
+    await _client.delete('/search/history');
   }
 
   @override
   Future<List<SavedSearch>> fetchSavedSearches() async {
-    final data = await _client.get('/me/saved-searches');
-    return parsePage(
-      data,
-      SavedSearch.fromJson,
-      itemKey: 'savedSearches',
-    ).items;
+    final data = await _client.get('/search/saved');
+    return parsePage(data, SavedSearch.fromJson).items;
   }
 
   @override
   Future<SavedSearch> saveSearch(String query) async {
-    final data = await _client.post(
-      '/me/saved-searches',
-      data: {'query': query},
-    );
+    final data = await _client.post('/search/saved', data: {'query': query});
     if (data is! Map<String, dynamic>) {
       throw StateError('Invalid saved search response.');
     }
@@ -200,12 +259,14 @@ class ApiEngagementRepository implements EngagementRepository {
 
   @override
   Future<void> deleteSavedSearch(String savedSearchId) async {
-    await _client.delete('/me/saved-searches/$savedSearchId');
+    await _client.delete('/search/saved/$savedSearchId');
   }
 
   @override
   Future<void> clearSavedSearches() async {
-    await _client.delete('/me/saved-searches');
+    for (final search in await fetchSavedSearches()) {
+      await deleteSavedSearch(search.id);
+    }
   }
 
   @override
@@ -215,7 +276,7 @@ class ApiEngagementRepository implements EngagementRepository {
     required String description,
   }) async {
     final reportReason = ReportReason.fromCode(reason.toUpperCase());
-    if (reportReason == null) {
+    if (reportReason == null || reportReason == ReportReason.unknown) {
       throw ArgumentError.value(reason, 'reason', 'Unknown report reason');
     }
     await submitListingReport(
@@ -229,9 +290,48 @@ class ApiEngagementRepository implements EngagementRepository {
     await _client.post('/users/$userId/block');
   }
 
-  Future<List<EngagementItem>> _items(String path) async {
-    final data = await _client.get(path);
-    return parsePage(data, EngagementItem.fromJson).items;
+  @override
+  Future<void> unblockUser(String userId) async {
+    await _client.delete('/users/$userId/block');
+  }
+
+  @override
+  Future<List<BlockedUser>> fetchBlockedUsers({int page = 1}) async {
+    return _allPages(
+      '/users/blocked',
+      (json) => BlockedUser.fromJson(json, mediaOrigin: _client.mediaOrigin),
+      firstPage: page,
+    );
+  }
+
+  @override
+  Future<void> reportUser({
+    required String userId,
+    required ReportRequest request,
+  }) async {
+    await _client.post('/users/$userId/report', data: request.toJson());
+  }
+
+  Future<List<T>> _allPages<T>(
+    String path,
+    T Function(Map<String, dynamic>) mapper, {
+    int firstPage = 1,
+  }) async {
+    final items = <T>[];
+    var page = firstPage;
+    while (true) {
+      final data = await _client.get(
+        path,
+        queryParameters: {'page': page, 'size': 20},
+      );
+      final response = parsePage(data, mapper, requestedPage: page);
+      items.addAll(response.items);
+      if (response.last) return items;
+      if (page >= response.totalPages) {
+        throw const FormatException('Invalid paginated API response.');
+      }
+      page++;
+    }
   }
 
   static double _double(dynamic value) =>

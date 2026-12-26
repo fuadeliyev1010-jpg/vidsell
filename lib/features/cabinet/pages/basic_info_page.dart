@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
+import 'package:vidsell/core/config/app_environment.dart';
+import 'package:vidsell/core/network/image_upload_repository.dart';
+import 'package:vidsell/core/network/media_url.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -38,6 +41,7 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
   File? _avatarFile;
   bool _isAvatarRemoved = false;
   bool _isUploading = false;
+  int _uploadPercent = 0;
   late final ProfileRepository _profileRepository;
 
   static const int _maxAboutLength = 300;
@@ -94,16 +98,7 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
         setState(() {
           _avatarFile = croppedFile;
           _isAvatarRemoved = false;
-          _isUploading = true;
         });
-
-        await Future.delayed(const Duration(milliseconds: 800));
-
-        if (mounted) {
-          setState(() {
-            _isUploading = false;
-          });
-        }
       },
     );
   }
@@ -112,13 +107,49 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
     if (!_isSaveEnabled) return;
     setState(() => _isUploading = true);
     try {
+      String? avatarUrl;
+      if (_avatarFile != null &&
+          !context.read<AppConfig>().useMockBackend) {
+        try {
+          avatarUrl = await context.read<ImageUploadRepository>().uploadImage(
+            _avatarFile!,
+            onProgress: (sent, total) {
+              if (!mounted || total <= 0) return;
+              setState(
+                () => _uploadPercent =
+                    (sent * 100 / total).round().clamp(0, 100).toInt(),
+              );
+            },
+          );
+        } catch (error, stackTrace) {
+          debugPrint('Profile avatar upload failed: $error');
+          debugPrintStack(stackTrace: stackTrace);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(context.l10n.imageUploadFailed)),
+            );
+          }
+          return;
+        }
+      }
       final profile = await _profileRepository.updateProfile(
         name: _nameController.text,
         about: _aboutController.text,
+        avatarUrl: avatarUrl,
         avatarPath: _avatarFile?.path,
         removeAvatar: _isAvatarRemoved,
       );
       if (mounted) context.goBack<User>(profile);
+    } catch (error, stackTrace) {
+      debugPrint('Profile update failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.profileUpdateFailed(context.l10n.genericError)),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
@@ -262,7 +293,9 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
         avatarImageProvider = FileImage(_avatarFile!);
       } else if (widget.initialAvatarUrl != null &&
           widget.initialAvatarUrl!.isNotEmpty) {
-        avatarImageProvider = NetworkImage(widget.initialAvatarUrl!);
+        avatarImageProvider = NetworkImage(
+          resolveMediaUrl(widget.initialAvatarUrl) ?? widget.initialAvatarUrl!,
+        );
       }
     }
 
@@ -279,9 +312,32 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Center(
-                      child: _buildAvatarWithPicker(
-                        avatarImageProvider: avatarImageProvider,
-                        onTap: _handleAvatarClick,
+                      child: Column(
+                        children: [
+                          _buildAvatarWithPicker(
+                            avatarImageProvider: avatarImageProvider,
+                            onTap: _handleAvatarClick,
+                          ),
+                          if (_isUploading) ...[
+                            12.height,
+                            SizedBox(
+                              width: 180.w,
+                              child: LinearProgressIndicator(
+                                value: _uploadPercent == 0
+                                    ? null
+                                    : _uploadPercent / 100,
+                              ),
+                            ),
+                            4.height,
+                            Text(
+                              context.l10n.imageUploadProgress(_uploadPercent),
+                              style: TextStyle(
+                                color: Colors.grey.shade500,
+                                fontSize: 11.sp,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     24.height,

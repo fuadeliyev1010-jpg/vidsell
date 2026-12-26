@@ -836,6 +836,132 @@ abstract class AppLocalizations {
   /// **'Delete account'**
   String get accountDelete;
 
+  /// No description provided for @accountDeleteConsequences.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account removes your listings, store, and favorites. This action cannot be undone.'**
+  String get accountDeleteConsequences;
+
+  /// No description provided for @changePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Change phone number'**
+  String get changePhone;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get changePassword;
+
+  /// No description provided for @currentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get currentPassword;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get newPassword;
+
+  /// No description provided for @currentPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your current password.'**
+  String get currentPasswordRequired;
+
+  /// No description provided for @passwordMinimumLength.
+  ///
+  /// In en, this message translates to:
+  /// **'The password must be at least 8 characters.'**
+  String get passwordMinimumLength;
+
+  /// No description provided for @passwordMaximumLength.
+  ///
+  /// In en, this message translates to:
+  /// **'The password must be no more than 72 characters.'**
+  String get passwordMaximumLength;
+
+  /// No description provided for @passwordSessionsRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your password signs out all sessions. You will need to log in again.'**
+  String get passwordSessionsRevoked;
+
+  /// No description provided for @phoneSessionsRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your phone number signs out all sessions. You will need to log in again.'**
+  String get phoneSessionsRevoked;
+
+  /// No description provided for @phoneNumberInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid country code and a 7-15 digit phone number.'**
+  String get phoneNumberInvalid;
+
+  /// No description provided for @countryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Country code'**
+  String get countryCode;
+
+  /// No description provided for @phoneNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get phoneNumber;
+
+  /// No description provided for @phoneOtpSendLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You can request at most 3 verification codes within 10 minutes.'**
+  String get phoneOtpSendLimit;
+
+  /// No description provided for @phoneOtpAttemptLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You can try the verification code at most 5 times.'**
+  String get phoneOtpAttemptLimit;
+
+  /// No description provided for @phoneCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit verification code.'**
+  String get phoneCodeInvalid;
+
+  /// No description provided for @sendVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send verification code'**
+  String get sendVerificationCode;
+
+  /// No description provided for @verificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get verificationCode;
+
+  /// No description provided for @confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
+  /// No description provided for @messageDeleteOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete message'**
+  String get messageDeleteOwn;
+
+  /// No description provided for @messageDeleteSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected messages'**
+  String get messageDeleteSelected;
+
   /// No description provided for @accountDeleteConfirm.
   ///
   /// In en, this message translates to:
@@ -902,12 +1028,6 @@ abstract class AppLocalizations {
   /// **'Automatically greet new customers'**
   String get greetNewCustomers;
 
-  /// No description provided for @changePassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Change password'**
-  String get changePassword;
-
   /// No description provided for @profilePhotoDelete.
   ///
   /// In en, this message translates to:
@@ -941,14 +1061,14 @@ abstract class AppLocalizations {
   /// No description provided for @amountAzn.
   ///
   /// In en, this message translates to:
-  /// **'Amount (AZN)'**
+  /// **'Amount'**
   String get amountAzn;
 
   /// No description provided for @amountRangeError.
   ///
   /// In en, this message translates to:
-  /// **'Enter an amount between 1 and 5000 AZN'**
-  String get amountRangeError;
+  /// **'Enter an amount between 1 and 100000 {currency}'**
+  String amountRangeError(String currency);
 
   /// No description provided for @cardholderName.
   ///
@@ -1214,6 +1334,42 @@ abstract class AppLocalizations {
   /// **'Deactivate listing'**
   String get pauseListing;
 
+  /// No description provided for @listingActivatedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing activated successfully.'**
+  String get listingActivatedSuccess;
+
+  /// No description provided for @listingDeactivatedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing deactivated.'**
+  String get listingDeactivatedSuccess;
+
+  /// No description provided for @listingDeletedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing deleted.'**
+  String get listingDeletedSuccess;
+
+  /// No description provided for @confirmDeleteListingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete listing?'**
+  String get confirmDeleteListingTitle;
+
+  /// No description provided for @confirmDeleteListingMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete this listing?'**
+  String get confirmDeleteListingMessage;
+
+  /// No description provided for @listingStatusTransitionNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This listing cannot be changed from its current status.'**
+  String get listingStatusTransitionNotAllowed;
+
   /// No description provided for @listingIdLabel.
   ///
   /// In en, this message translates to:
@@ -1309,6 +1465,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All listings from this user'**
   String get storeListings;
+
+  /// No description provided for @individualSellerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Individual seller'**
+  String get individualSellerLabel;
+
+  /// No description provided for @favoriteSummaryCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Listings: {listings} · Searches: {searches} · Stores: {stores}'**
+  String favoriteSummaryCounts(int listings, int searches, int stores);
+
+  /// No description provided for @reportMisleading.
+  ///
+  /// In en, this message translates to:
+  /// **'Misleading information'**
+  String get reportMisleading;
+
+  /// No description provided for @storeDirectoryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The store directory is not available in the API.'**
+  String get storeDirectoryUnavailable;
 
   /// No description provided for @blockedSeller.
   ///
@@ -1883,7 +2063,7 @@ abstract class AppLocalizations {
   /// No description provided for @zeroBalance.
   ///
   /// In en, this message translates to:
-  /// **'0 AZN'**
+  /// **'0'**
   String get zeroBalance;
 
   /// No description provided for @efficiency.
@@ -2390,11 +2570,267 @@ abstract class AppLocalizations {
   /// **'Amount due'**
   String get amountToPay;
 
+  /// No description provided for @promotionContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get promotionContinue;
+
+  /// Remaining free uses and total included uses for a promotion plan
+  ///
+  /// In en, this message translates to:
+  /// **'{remaining}/{total} free'**
+  String promotionFreeQuotaBadge(int remaining, int total);
+
+  /// Free quota summary for a promotion plan
+  ///
+  /// In en, this message translates to:
+  /// **'{label} free limit: {remaining}/{total} remaining'**
+  String promotionQuotaLimit(String label, int remaining, int total);
+
+  /// Promotion limit renewal date
+  ///
+  /// In en, this message translates to:
+  /// **'Renews {date}'**
+  String promotionRenewsAt(String date);
+
+  /// No description provided for @promotionPay.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay'**
+  String get promotionPay;
+
+  /// No description provided for @promotionNoService.
+  ///
+  /// In en, this message translates to:
+  /// **'No service selected'**
+  String get promotionNoService;
+
+  /// No description provided for @promotionInsufficientBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient balance'**
+  String get promotionInsufficientBalance;
+
+  /// No description provided for @promotionServicesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No promotion services are available right now.'**
+  String get promotionServicesUnavailable;
+
+  /// No description provided for @promotionRefreshWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The operation completed, but details could not be refreshed.'**
+  String get promotionRefreshWarning;
+
+  /// No description provided for @boostPackageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{repeats} times (every {hours} hours)'**
+  String boostPackageLabel(int repeats, int hours);
+
+  /// No description provided for @listingModerationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing sent for moderation'**
+  String get listingModerationTitle;
+
+  /// No description provided for @listingModerationSummaryListing.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing'**
+  String get listingModerationSummaryListing;
+
+  /// No description provided for @listingModerationSummaryService.
+  ///
+  /// In en, this message translates to:
+  /// **'Service'**
+  String get listingModerationSummaryService;
+
+  /// No description provided for @listingModerationSummaryStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get listingModerationSummaryStatus;
+
+  /// No description provided for @listingModerationMyListings.
+  ///
+  /// In en, this message translates to:
+  /// **'My listings'**
+  String get listingModerationMyListings;
+
+  /// No description provided for @listingModerationHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get listingModerationHome;
+
+  /// No description provided for @promotionPurchaseSuccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotion purchased'**
+  String get promotionPurchaseSuccessTitle;
+
+  /// No description provided for @activeListingStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'ACTIVE'**
+  String get activeListingStatus;
+
+  /// No description provided for @underReviewListingStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'UNDER REVIEW'**
+  String get underReviewListingStatus;
+
+  /// No description provided for @listingAmountDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount due'**
+  String get listingAmountDue;
+
+  /// No description provided for @listingPostedSuccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing posted'**
+  String get listingPostedSuccessTitle;
+
+  /// No description provided for @listingPaidLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get listingPaidLabel;
+
+  /// No description provided for @viewMyListings.
+  ///
+  /// In en, this message translates to:
+  /// **'View my listings'**
+  String get viewMyListings;
+
   /// No description provided for @listingHome.
   ///
   /// In en, this message translates to:
   /// **'Home'**
   String get listingHome;
+
+  /// No description provided for @brands.
+  ///
+  /// In en, this message translates to:
+  /// **'Brands'**
+  String get brands;
+
+  /// No description provided for @clearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get clearFilters;
+
+  /// No description provided for @sellerType.
+  ///
+  /// In en, this message translates to:
+  /// **'Seller type'**
+  String get sellerType;
+
+  /// No description provided for @sellerTypeIndividual.
+  ///
+  /// In en, this message translates to:
+  /// **'Individual'**
+  String get sellerTypeIndividual;
+
+  /// No description provided for @sellerTypeStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get sellerTypeStore;
+
+  /// No description provided for @cannotMessageYourself.
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t send a message to yourself.'**
+  String get cannotMessageYourself;
+
+  /// No description provided for @permissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t have permission to do this.'**
+  String get permissionDenied;
+
+  /// No description provided for @storeTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Business title'**
+  String get storeTitleLabel;
+
+  /// No description provided for @legalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal title'**
+  String get legalTitle;
+
+  /// No description provided for @imageUploadProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading image: {percent}%'**
+  String imageUploadProgress(int percent);
+
+  /// No description provided for @imageUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The image could not be uploaded. Please try again.'**
+  String get imageUploadFailed;
+
+  /// No description provided for @invalidEmailAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid e-mail address.'**
+  String get invalidEmailAddress;
+
+  /// No description provided for @callFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone app could not be opened.'**
+  String get callFailed;
+
+  /// No description provided for @storeFieldsSavedLocallyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This information will be saved when the backend supports it.'**
+  String get storeFieldsSavedLocallyNote;
+
+  /// No description provided for @storePhoneNotVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'A verified phone number is required to create a store.'**
+  String get storePhoneNotVerified;
+
+  /// No description provided for @storeApplicationAlreadyExists.
+  ///
+  /// In en, this message translates to:
+  /// **'A store application already exists for this account.'**
+  String get storeApplicationAlreadyExists;
+
+  /// No description provided for @storeApplicationValidationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The store application contains invalid fields. Check the required information and try again.'**
+  String get storeApplicationValidationFailed;
+
+  /// No description provided for @storeApplicationDetailsNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Store details were not saved'**
+  String get storeApplicationDetailsNotSaved;
+
+  /// No description provided for @storeApplicationPartialFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'The application is {status}, but its additional details were not saved (HTTP {httpStatus}, code {code}). Your draft is retained. Retry now or later from Edit store.'**
+  String storeApplicationPartialFailure(
+    String status,
+    String httpStatus,
+    String code,
+  );
 
   /// No description provided for @listingSummary.
   ///
@@ -2407,6 +2843,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price'**
   String get listingPriceLabel;
+
+  /// No description provided for @listingPriceMustBePositive.
+  ///
+  /// In en, this message translates to:
+  /// **'Price must be greater than 0.'**
+  String get listingPriceMustBePositive;
 
   /// No description provided for @newCondition.
   ///
@@ -2423,7 +2865,7 @@ abstract class AppLocalizations {
   /// No description provided for @zeroAmountAzn.
   ///
   /// In en, this message translates to:
-  /// **'0.00 AZN'**
+  /// **'0.00'**
   String get zeroAmountAzn;
 
   /// No description provided for @activateVip.
@@ -3482,17 +3924,17 @@ abstract class AppLocalizations {
   /// **'Passwords do not match'**
   String get passwordsMismatch;
 
+  /// No description provided for @passwordResetComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Password updated. You can now sign in.'**
+  String get passwordResetComplete;
+
   /// No description provided for @passwordUnchangedHint.
   ///
   /// In en, this message translates to:
   /// **'Leave blank if you don\'t want to change it'**
   String get passwordUnchangedHint;
-
-  /// No description provided for @confirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm'**
-  String get confirm;
 
   /// No description provided for @profileUpdateFailed.
   ///
@@ -3577,6 +4019,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rejected'**
   String get storeStatusRejected;
+
+  /// No description provided for @storeAvailableAfterApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'This will be available after the store is approved.'**
+  String get storeAvailableAfterApproval;
 
   /// No description provided for @storePendingApproval.
   ///
@@ -3679,6 +4127,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Searches'**
   String get searches;
+
+  /// No description provided for @storeStatsViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Views'**
+  String get storeStatsViews;
+
+  /// No description provided for @storeStatsCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls'**
+  String get storeStatsCalls;
 
   /// No description provided for @messageSingular.
   ///
@@ -4238,6 +4698,42 @@ abstract class AppLocalizations {
   /// **'Sold'**
   String get listingStatusSold;
 
+  /// No description provided for @phoneNumberUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number unavailable'**
+  String get phoneNumberUnavailable;
+
+  /// No description provided for @markListingSold.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as sold'**
+  String get markListingSold;
+
+  /// No description provided for @confirmMarkListingSold.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you want to mark this listing as sold?'**
+  String get confirmMarkListingSold;
+
+  /// No description provided for @listingMarkedSold.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing marked as sold'**
+  String get listingMarkedSold;
+
+  /// No description provided for @soldListingsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sold ({count})'**
+  String soldListingsCount(int count);
+
+  /// No description provided for @emptySoldListings.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no sold listings'**
+  String get emptySoldListings;
+
   /// No description provided for @listingStatusDeleted.
   ///
   /// In en, this message translates to:
@@ -4337,8 +4833,14 @@ abstract class AppLocalizations {
   /// No description provided for @storeVisibilityHelp.
   ///
   /// In en, this message translates to:
-  /// **'Preview how customers see your store.'**
+  /// **'See how users view your store.'**
   String get storeVisibilityHelp;
+
+  /// No description provided for @storeProfilePreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View your store profile'**
+  String get storeProfilePreviewTitle;
 
   /// No description provided for @viewMyStore.
   ///
@@ -4484,6 +4986,48 @@ abstract class AppLocalizations {
   /// **'Address'**
   String get businessEditAddress;
 
+  /// No description provided for @mapChooseAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose store location'**
+  String get mapChooseAddress;
+
+  /// No description provided for @mapUseThisLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this location'**
+  String get mapUseThisLocation;
+
+  /// No description provided for @mapSelectCityFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a Turkish city before selecting an address.'**
+  String get mapSelectCityFirst;
+
+  /// No description provided for @mapGeocodingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not look up this location. Check your connection and try again.'**
+  String get mapGeocodingFailed;
+
+  /// No description provided for @mapLocationOutsideCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a point inside the selected city.'**
+  String get mapLocationOutsideCity;
+
+  /// No description provided for @mapLocationNoAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'No street address was found here. Move the map pin and try again.'**
+  String get mapLocationNoAddress;
+
+  /// No description provided for @mapAttribution.
+  ///
+  /// In en, this message translates to:
+  /// **'© OpenStreetMap contributors'**
+  String get mapAttribution;
+
   /// No description provided for @businessContactNumber.
   ///
   /// In en, this message translates to:
@@ -4609,6 +5153,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ganjlik'**
   String get districtGanjlik;
+
+  /// No description provided for @paymentMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get paymentMethod;
+
+  /// No description provided for @paymentMethodCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get paymentMethodCard;
+
+  /// No description provided for @paymentMethodBankTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank transfer'**
+  String get paymentMethodBankTransfer;
+
+  /// No description provided for @topUpPaymentAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment amount'**
+  String get topUpPaymentAmount;
+
+  /// No description provided for @merchantTaxIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tax ID'**
+  String get merchantTaxIdLabel;
+
+  /// No description provided for @merchantContactNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact number'**
+  String get merchantContactNumberLabel;
+
+  /// No description provided for @cardholderNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name on card'**
+  String get cardholderNameLabel;
+
+  /// No description provided for @cardNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Card number'**
+  String get cardNumberLabel;
+
+  /// No description provided for @cardExpiryMonthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get cardExpiryMonthLabel;
+
+  /// No description provided for @cardExpiryYearLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get cardExpiryYearLabel;
+
+  /// No description provided for @cardCvvLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'CVV'**
+  String get cardCvvLabel;
+
+  /// No description provided for @topUpTestNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Test version: card details are not saved.'**
+  String get topUpTestNotice;
+
+  /// No description provided for @bankTransferPay.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay by bank transfer'**
+  String get bankTransferPay;
+
+  /// No description provided for @topUpConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get topUpConfirm;
+
+  /// No description provided for @topUpNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Name on card is required.'**
+  String get topUpNameRequired;
+
+  /// No description provided for @topUpCardNumberInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a 16-digit card number.'**
+  String get topUpCardNumberInvalid;
+
+  /// No description provided for @topUpExpiryMonthInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a month from 01 to 12.'**
+  String get topUpExpiryMonthInvalid;
+
+  /// No description provided for @topUpExpiryYearInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a 2-digit year.'**
+  String get topUpExpiryYearInvalid;
+
+  /// No description provided for @topUpCvvInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a 3- or 4-digit CVV.'**
+  String get topUpCvvInvalid;
+
+  /// No description provided for @topUpPaymentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment is currently unavailable.'**
+  String get topUpPaymentUnavailable;
+
+  /// No description provided for @topUpSuccessMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet top-up successful.'**
+  String get topUpSuccessMessage;
+
+  /// No description provided for @bankTransferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay by bank transfer'**
+  String get bankTransferTitle;
+
+  /// No description provided for @topUpStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment pending'**
+  String get topUpStatusPending;
+
+  /// No description provided for @topUpStatusCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get topUpStatusCompleted;
+
+  /// No description provided for @topUpStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment failed'**
+  String get topUpStatusFailed;
+
+  /// No description provided for @topUpStatusExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get topUpStatusExpired;
+
+  /// No description provided for @topUpInvoiceNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice: {number}'**
+  String topUpInvoiceNumber(String number);
+
+  /// No description provided for @checkPaymentStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Check payment status'**
+  String get checkPaymentStatus;
+
+  /// No description provided for @walletInsufficientBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet balance is insufficient. Top up your wallet to continue.'**
+  String get walletInsufficientBalance;
+
+  /// No description provided for @freeDailyPromotions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} free promotions available today'**
+  String freeDailyPromotions(int count);
+
+  /// No description provided for @individual.
+  ///
+  /// In en, this message translates to:
+  /// **'Individual'**
+  String get individual;
+
+  /// No description provided for @store.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get store;
+
+  /// No description provided for @listingCreatedActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your listing is active'**
+  String get listingCreatedActive;
+
+  /// No description provided for @listingCreatedActiveDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your product is now available to customers.'**
+  String get listingCreatedActiveDescription;
+
+  /// No description provided for @listingCreatedVideoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your listing was created, but its video could not be attached.'**
+  String get listingCreatedVideoFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
+import 'package:vidsell/models/enums/product_status.dart';
 import 'package:vidsell/models/product/product.dart';
 
 class InactiveListingCard extends StatelessWidget {
@@ -76,6 +78,26 @@ class InactiveListingCard extends StatelessWidget {
                     : null,
               ),
             ),
+            if (listing.status == ProductStatus.underReview)
+              Positioned(
+                top: 10.h,
+                left: 10.w,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(4.r),
+                  ),
+                  child: Text(
+                    context.l10n.underReviewListingStatus,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 8.sp,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
               left: 10.w,
               right: 10.w,
@@ -94,7 +116,11 @@ class InactiveListingCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4.r),
                     ),
                     child: Text(
-                      '${listing.price.toStringAsFixed(2)} ${listing.currency}',
+                      CurrencyFormatter.formatPrice(
+                        listing.price,
+                        listing.currency,
+                        decimalDigits: 2,
+                      ),
                       style: TextStyle(
                         color: AppColor.activeColor,
                         fontSize: 11.sp,
@@ -150,7 +176,11 @@ class InactiveListingCard extends StatelessWidget {
   }
 
   Widget _listingImage() {
-    final path = listing.imageUrls.isEmpty ? '' : listing.imageUrls.first;
+    final path = listing.thumbnailUrl?.trim().isNotEmpty == true
+        ? listing.thumbnailUrl!.trim()
+        : listing.imageUrls.isEmpty
+        ? ''
+        : listing.imageUrls.first;
     if (path.isEmpty) {
       return const ColoredBox(color: AppColor.bgSurfaceColor);
     }

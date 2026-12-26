@@ -389,6 +389,75 @@ class AppLocalizationsTr extends AppLocalizations {
   String get accountDelete => 'Hesabı sil';
 
   @override
+  String get accountDeleteConsequences =>
+      'Hesabınız silindiğinde ilanlarınız, mağazanız ve favorileriniz kaldırılır. Bu işlem geri alınamaz.';
+
+  @override
+  String get changePhone => 'Telefon numarasını değiştir';
+
+  @override
+  String get changePassword => 'Şifreyi değiştir';
+
+  @override
+  String get currentPassword => 'Mevcut şifre';
+
+  @override
+  String get newPassword => 'Yeni şifre';
+
+  @override
+  String get currentPasswordRequired => 'Mevcut şifrenizi girin.';
+
+  @override
+  String get passwordMinimumLength => 'Şifre en az 8 karakter olmalıdır.';
+
+  @override
+  String get passwordMaximumLength => 'Şifre en fazla 72 karakter olmalıdır.';
+
+  @override
+  String get passwordSessionsRevoked =>
+      'Şifrenizi değiştirdikten sonra tüm oturumlar kapatılır ve yeniden giriş yapmanız gerekir.';
+
+  @override
+  String get phoneSessionsRevoked =>
+      'Telefon numaranızı değiştirdikten sonra tüm oturumlar kapatılır ve yeniden giriş yapmanız gerekir.';
+
+  @override
+  String get phoneNumberInvalid =>
+      'Geçerli bir ülke kodu ve 7-15 haneli telefon numarası girin.';
+
+  @override
+  String get countryCode => 'Ülke kodu';
+
+  @override
+  String get phoneNumber => 'Telefon numarası';
+
+  @override
+  String get phoneOtpSendLimit =>
+      '10 dakika içinde en fazla 3 doğrulama kodu isteyebilirsiniz.';
+
+  @override
+  String get phoneOtpAttemptLimit =>
+      'Doğrulama kodunu en fazla 5 kez deneyebilirsiniz.';
+
+  @override
+  String get phoneCodeInvalid => '6 haneli doğrulama kodunu girin.';
+
+  @override
+  String get sendVerificationCode => 'Doğrulama kodu gönder';
+
+  @override
+  String get verificationCode => 'Doğrulama kodu';
+
+  @override
+  String get confirm => 'Onayla';
+
+  @override
+  String get messageDeleteOwn => 'Mesajı sil';
+
+  @override
+  String get messageDeleteSelected => 'Seçili mesajları sil';
+
+  @override
   String get accountDeleteConfirm => 'Mağaza hesabı silinsin mi?';
 
   @override
@@ -423,9 +492,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get greetNewCustomers => 'Yeni müşterileri otomatik olarak karşılayın';
 
   @override
-  String get changePassword => 'Şifreyi değiştir';
-
-  @override
   String get profilePhotoDelete => 'Profil fotoğrafı silinsin mi?';
 
   @override
@@ -442,10 +508,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get topUpBalance => 'Bakiye yükle';
 
   @override
-  String get amountAzn => 'Tutar (AZN)';
+  String get amountAzn => 'Tutar';
 
   @override
-  String get amountRangeError => '1-5000 AZN arasında bir tutar girin';
+  String amountRangeError(String currency) {
+    return '1-100000 $currency arasında bir tutar girin';
+  }
 
   @override
   String get cardholderName => 'Ad, soyad';
@@ -585,6 +653,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pauseListing => 'İlanı pasife al';
 
   @override
+  String get listingActivatedSuccess => 'İlan başarıyla aktifleştirildi.';
+
+  @override
+  String get listingDeactivatedSuccess => 'İlan pasife alındı.';
+
+  @override
+  String get listingDeletedSuccess => 'İlan silindi.';
+
+  @override
+  String get confirmDeleteListingTitle => 'İlan silinsin mi?';
+
+  @override
+  String get confirmDeleteListingMessage =>
+      'Bu ilanı silmek istediğinizden emin misiniz?';
+
+  @override
+  String get listingStatusTransitionNotAllowed =>
+      'İlanın mevcut durumu değiştirilemiyor.';
+
+  @override
   String get listingIdLabel => 'İlan kimliği';
 
   @override
@@ -635,6 +723,21 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get storeListings => 'Bu kullanıcının tüm ilanları';
+
+  @override
+  String get individualSellerLabel => 'Bireysel satıcı';
+
+  @override
+  String favoriteSummaryCounts(int listings, int searches, int stores) {
+    return 'İlanlar: $listings · Aramalar: $searches · Mağazalar: $stores';
+  }
+
+  @override
+  String get reportMisleading => 'Yanıltıcı bilgi';
+
+  @override
+  String get storeDirectoryUnavailable =>
+      'Mağaza listesi API\'de mevcut değil.';
 
   @override
   String get blockedSeller =>
@@ -946,7 +1049,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get zeroBalance => '0 AZN';
+  String get zeroBalance => '0';
 
   @override
   String get efficiency => 'Performans';
@@ -1246,7 +1349,156 @@ class AppLocalizationsTr extends AppLocalizations {
   String get amountToPay => 'Ödenecek tutar';
 
   @override
+  String get promotionContinue => 'Devam et';
+
+  @override
+  String promotionFreeQuotaBadge(int remaining, int total) {
+    return '$remaining/$total ücretsiz';
+  }
+
+  @override
+  String promotionQuotaLimit(String label, int remaining, int total) {
+    return '$label ücretsiz limit: $remaining/$total kaldı';
+  }
+
+  @override
+  String promotionRenewsAt(String date) {
+    return 'Yenilenir $date';
+  }
+
+  @override
+  String get promotionPay => 'Öde';
+
+  @override
+  String get promotionNoService => 'Hizmet seçilmedi';
+
+  @override
+  String get promotionInsufficientBalance => 'Bakiye yetersiz';
+
+  @override
+  String get promotionServicesUnavailable =>
+      'Şu anda tanıtım hizmeti bulunmuyor.';
+
+  @override
+  String get promotionRefreshWarning =>
+      'İşlem tamamlandı ancak bilgiler yenilenemedi.';
+
+  @override
+  String boostPackageLabel(int repeats, int hours) {
+    return '$repeats dəfə ($hours saatdan bir)';
+  }
+
+  @override
+  String get listingModerationTitle => 'Elan moderasiyaya göndərildi';
+
+  @override
+  String get listingModerationSummaryListing => 'Elan';
+
+  @override
+  String get listingModerationSummaryService => 'Xidmət';
+
+  @override
+  String get listingModerationSummaryStatus => 'Status';
+
+  @override
+  String get listingModerationMyListings => 'Elanlarım';
+
+  @override
+  String get listingModerationHome => 'Ana səhifə';
+
+  @override
+  String get promotionPurchaseSuccessTitle => 'Tanıtım hizmeti satın alındı';
+
+  @override
+  String get activeListingStatus => 'AKTİF';
+
+  @override
+  String get underReviewListingStatus => 'MODERASİYADA';
+
+  @override
+  String get listingAmountDue => 'Ödəniləcək';
+
+  @override
+  String get listingPostedSuccessTitle => 'İlan yayınlandı';
+
+  @override
+  String get listingPaidLabel => 'Ödenen';
+
+  @override
+  String get viewMyListings => 'İlanlarımı gör';
+
+  @override
   String get listingHome => 'Ana sayfa';
+
+  @override
+  String get brands => 'Markalar';
+
+  @override
+  String get clearFilters => 'Filtreleri temizle';
+
+  @override
+  String get sellerType => 'Satıcı türü';
+
+  @override
+  String get sellerTypeIndividual => 'Bireysel';
+
+  @override
+  String get sellerTypeStore => 'Mağaza';
+
+  @override
+  String get cannotMessageYourself => 'Kendinize mesaj gönderemezsiniz.';
+
+  @override
+  String get permissionDenied => 'Bu işlem için yetkiniz yok.';
+
+  @override
+  String get storeTitleLabel => 'İşletme ünvanı';
+
+  @override
+  String get legalTitle => 'Ünvan';
+
+  @override
+  String imageUploadProgress(int percent) {
+    return 'Görsel yükleniyor: $percent%';
+  }
+
+  @override
+  String get imageUploadFailed => 'Görsel yüklenemedi. Lütfen tekrar deneyin.';
+
+  @override
+  String get invalidEmailAddress => 'Geçerli bir e-posta adresi girin.';
+
+  @override
+  String get callFailed => 'Telefon uygulaması açılamadı.';
+
+  @override
+  String get storeFieldsSavedLocallyNote =>
+      'Bu bilgi backend desteklendiğinde kaydedilecek.';
+
+  @override
+  String get storePhoneNotVerified =>
+      'Mağaza oluşturmak için doğrulanmış bir telefon numarası gerekir.';
+
+  @override
+  String get storeApplicationAlreadyExists =>
+      'Bu hesap için zaten bir mağaza başvurusu var.';
+
+  @override
+  String get storeApplicationValidationFailed =>
+      'Mağaza başvurusunda geçersiz alanlar var. Zorunlu bilgileri kontrol edip tekrar deneyin.';
+
+  @override
+  String get storeApplicationDetailsNotSaved =>
+      'Mağaza bilgileri kaydedilemedi';
+
+  @override
+  String storeApplicationPartialFailure(
+    String status,
+    String httpStatus,
+    String code,
+  ) {
+    return 'Başvuru durumu $status, ancak ek bilgiler kaydedilmedi (HTTP $httpStatus, kod $code). Taslağınız korundu. Şimdi veya daha sonra Mağazayı düzenle bölümünden tekrar deneyin.';
+  }
 
   @override
   String get listingSummary => 'İlan';
@@ -1255,13 +1507,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get listingPriceLabel => 'Fiyat';
 
   @override
+  String get listingPriceMustBePositive => 'Fiyat 0\'dan büyük olmalıdır.';
+
+  @override
   String get newCondition => 'Yeni';
 
   @override
   String get moderationStatus => 'İNCELEMEDE';
 
   @override
-  String get zeroAmountAzn => '0,00 AZN';
+  String get zeroAmountAzn => '0,00';
 
   @override
   String get activateVip => 'VIP\'yi etkinleştir';
@@ -1846,10 +2101,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordsMismatch => 'Şifreler eşleşmiyor';
 
   @override
-  String get passwordUnchangedHint => 'Değiştirmek istemiyorsanız boş bırakın';
+  String get passwordResetComplete =>
+      'Şifreniz güncellendi. Artık giriş yapabilirsiniz.';
 
   @override
-  String get confirm => 'Onayla';
+  String get passwordUnchangedHint => 'Değiştirmek istemiyorsanız boş bırakın';
 
   @override
   String profileUpdateFailed(String error) {
@@ -1899,6 +2155,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get storeStatusRejected => 'Reddedildi';
+
+  @override
+  String get storeAvailableAfterApproval =>
+      'Mağaza onaylandıktan sonra görüntülenebilir.';
 
   @override
   String get storePendingApproval => 'Onay bekliyor';
@@ -1956,6 +2216,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get searches => 'Aramalar';
+
+  @override
+  String get storeStatsViews => 'İzlenme';
+
+  @override
+  String get storeStatsCalls => 'Arama';
 
   @override
   String get messageSingular => 'Mesaj';
@@ -2253,6 +2519,27 @@ class AppLocalizationsTr extends AppLocalizations {
   String get listingStatusSold => 'Satıldı';
 
   @override
+  String get phoneNumberUnavailable => 'Telefon numarası mevcut değil';
+
+  @override
+  String get markListingSold => 'Satıldı olarak işaretle';
+
+  @override
+  String get confirmMarkListingSold =>
+      'Bu ilanı satıldı olarak işaretlemek istiyor musunuz?';
+
+  @override
+  String get listingMarkedSold => 'İlan satıldı olarak işaretlendi';
+
+  @override
+  String soldListingsCount(int count) {
+    return 'Satıldı ($count)';
+  }
+
+  @override
+  String get emptySoldListings => 'Satılmış ilanınız yok';
+
+  @override
   String get listingStatusDeleted => 'Silindi';
 
   @override
@@ -2305,7 +2592,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get storeVisibilityHelp =>
-      'Müşterilerin mağazanızı nasıl gördüğünü önizleyin.';
+      'Kullanıcıların mağazanızı nasıl gördüğünü kontrol edin.';
+
+  @override
+  String get storeProfilePreviewTitle => 'Mağaza profilini görüntüle';
 
   @override
   String get viewMyStore => 'Mağazamı görüntüle';
@@ -2388,6 +2678,30 @@ class AppLocalizationsTr extends AppLocalizations {
   String get businessEditAddress => 'Adres';
 
   @override
+  String get mapChooseAddress => 'Mağaza konumunu seçin';
+
+  @override
+  String get mapUseThisLocation => 'Bu konumu kullan';
+
+  @override
+  String get mapSelectCityFirst =>
+      'Adres seçmeden önce Türkiye\'den bir şehir seçin.';
+
+  @override
+  String get mapGeocodingFailed =>
+      'Konum bulunamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get mapLocationOutsideCity => 'Seçili şehrin içinden bir konum seçin.';
+
+  @override
+  String get mapLocationNoAddress =>
+      'Burada bir sokak adresi bulunamadı. Haritayı taşıyıp tekrar deneyin.';
+
+  @override
+  String get mapAttribution => '© OpenStreetMap katkıda bulunanlar';
+
+  @override
   String get businessContactNumber => 'İletişim numarası';
 
   @override
@@ -2453,4 +2767,116 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get districtGanjlik => 'Gənclik';
+
+  @override
+  String get paymentMethod => 'Ödeme yöntemi';
+
+  @override
+  String get paymentMethodCard => 'Kart';
+
+  @override
+  String get paymentMethodBankTransfer => 'Banka havalesi';
+
+  @override
+  String get topUpPaymentAmount => 'Ödeme tutarı';
+
+  @override
+  String get merchantTaxIdLabel => 'Vergi Kimlik No';
+
+  @override
+  String get merchantContactNumberLabel => 'İletişim numarası';
+
+  @override
+  String get cardholderNameLabel => 'Ad Soyad';
+
+  @override
+  String get cardNumberLabel => 'Kart Numarası';
+
+  @override
+  String get cardExpiryMonthLabel => 'Ay';
+
+  @override
+  String get cardExpiryYearLabel => 'Yıl';
+
+  @override
+  String get cardCvvLabel => 'CVV';
+
+  @override
+  String get topUpTestNotice => 'Test sürümü: kart bilgileri kaydedilmez.';
+
+  @override
+  String get bankTransferPay => 'Banka havalesi ile öde';
+
+  @override
+  String get topUpConfirm => 'Onayla';
+
+  @override
+  String get topUpNameRequired => 'Ad Soyad alanı zorunludur.';
+
+  @override
+  String get topUpCardNumberInvalid => 'Kart numarası 16 haneli olmalıdır.';
+
+  @override
+  String get topUpExpiryMonthInvalid => 'Ay 01-12 arasında olmalıdır.';
+
+  @override
+  String get topUpExpiryYearInvalid => 'Yıl 2 haneli olmalıdır.';
+
+  @override
+  String get topUpCvvInvalid => 'CVV 3 veya 4 haneli olmalıdır.';
+
+  @override
+  String get topUpPaymentUnavailable => 'Ödeme şu anda kullanılamıyor.';
+
+  @override
+  String get topUpSuccessMessage => 'Bakiye yükleme başarılı.';
+
+  @override
+  String get bankTransferTitle => 'Banka havalesi ile ödeme';
+
+  @override
+  String get topUpStatusPending => 'Ödeme bekleniyor';
+
+  @override
+  String get topUpStatusCompleted => 'Tamamlandı';
+
+  @override
+  String get topUpStatusFailed => 'Ödeme başarısız';
+
+  @override
+  String get topUpStatusExpired => 'Süresi doldu';
+
+  @override
+  String topUpInvoiceNumber(String number) {
+    return 'Fatura: $number';
+  }
+
+  @override
+  String get checkPaymentStatus => 'Ödeme durumunu kontrol et';
+
+  @override
+  String get walletInsufficientBalance =>
+      'Cüzdan bakiyeniz yetersiz. Devam etmek için bakiye yükleyin.';
+
+  @override
+  String freeDailyPromotions(int count) {
+    return 'Bugün $count ücretsiz tanıtım hakkı';
+  }
+
+  @override
+  String get individual => 'Bireysel';
+
+  @override
+  String get store => 'Mağaza';
+
+  @override
+  String get listingCreatedActive => 'İlanınız yayında';
+
+  @override
+  String get listingCreatedActiveDescription =>
+      'Ürününüz artık müşterilere gösteriliyor.';
+
+  @override
+  String get listingCreatedVideoFailed =>
+      'İlanınız oluşturuldu ancak videosu eklenemedi.';
 }

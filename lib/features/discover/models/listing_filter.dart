@@ -37,3 +37,23 @@ class ListingFilter {
     if (sellerType != null) 'sellerType': sellerType!.code,
   };
 }
+
+int countActiveListingFilters({
+  ListingFilter? filter,
+  String? selectedSubcategoryId,
+  String selectedBrand = 'all',
+  String searchQuery = '',
+}) {
+  var count = 0;
+  if ((selectedSubcategoryId ?? filter?.subcategoryId)?.isNotEmpty == true) {
+    count++;
+  }
+  if (filter?.cityId?.isNotEmpty == true) count++;
+  if (filter?.minPrice != null) count++;
+  if (filter?.maxPrice != null) count++;
+  if (filter?.sellerType != null) count++;
+  if (filter?.sort != null && filter!.sort != SortOption.recommended) count++;
+  if (selectedBrand != 'all') count++;
+  if (searchQuery.trim().isNotEmpty) count++;
+  return count;
+}

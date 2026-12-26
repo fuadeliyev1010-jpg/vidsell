@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:vidsell/core/network/api_client.dart';
+import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
@@ -9,7 +13,6 @@ import 'package:vidsell/models/auth/reset_password_request.dart';
 import 'package:vidsell/models/auth/reset_token_response.dart';
 import 'package:vidsell/models/auth/send_otp_request.dart';
 import 'package:vidsell/models/auth/verify_otp_request.dart';
-import 'package:vidsell/models/user/user.dart';
 
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository({
@@ -26,14 +29,20 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendOtp(SendOtpRequest request) async {
-    await _client.post('/auth/otp/request', data: request.toJson());
+    await _client.post('/auth/send-registration-otp', data: request.toJson());
   }
 
   @override
-  Future<User?> verifyOtp(VerifyOtpRequest request) async {
-    final data = await _client.post('/auth/otp/verify', data: request.toJson());
-    if (data is! Map<String, dynamic> || data['user'] == null) return null;
-    return User.fromJson(data['user'] as Map<String, dynamic>);
+  Future<ResetTokenResponse> verifyOtp(VerifyOtpRequest request) async {
+    final data = await _client.post('/auth/verify-otp', data: request.toJson());
+    if (data is! Map<String, dynamic>) {
+      throw StateError('Invalid OTP verification response.');
+    }
+    final response = ResetTokenResponse.fromJson(data);
+    if (response.resetToken.isEmpty) {
+      throw StateError('OTP verification response has no reset token.');
+    }
+    return response;
   }
 
   @override
@@ -50,40 +59,25 @@ class ApiAuthRepository implements AuthRepository {
           : session.user.phoneNumber,
     );
     final registeredSession = session.copyWith(user: user);
-    await _sessionStore.write(registeredSession);
+    await _sessionStore.mutate(() => _sessionStore.write(registeredSession));
     return registeredSession;
   }
 
   @override
-  Future<AuthSession> loginAfterOtp({
-    required String identifier,
-    required User user,
-  }) => _authenticate('/auth/otp/login', {
-    'identifier': identifier,
-    'userId': user.id,
-  });
+  Future<AuthSession> login(LoginRequest request) async {
+    final session = await _authenticate('/auth/login', request.toJson());
+    await _sessionStore.mutate(() => _sessionStore.write(session));
+    return session;
+  }
 
   @override
-  Future<AuthSession> login(LoginRequest request) =>
-      _authenticate('/auth/login', request.toJson());
-
-  @override
-  Future<ResetTokenResponse> requestPasswordReset(
-    SendOtpRequest request,
-  ) async {
-    final data = await _client.post(
-      '/auth/password/reset/request',
-      data: request.toJson(),
-    );
-    if (data is! Map<String, dynamic>) {
-      throw StateError('Invalid password reset response.');
-    }
-    return ResetTokenResponse.fromJson(data);
+  Future<void> requestPasswordReset(SendOtpRequest request) async {
+    await _client.post('/auth/forgot-password', data: request.toJson());
   }
 
   @override
   Future<void> resetPassword(ResetPasswordRequest request) async {
-    await _client.post('/auth/password/reset', data: request.toJson());
+    await _client.post('/auth/reset-password', data: request.toJson());
   }
 
   @override
@@ -91,10 +85,19 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {
-    try {
-      await _client.post('/auth/logout');
-    } finally {
+    final previous = await _sessionStore.mutate(() async {
+      final session = await _sessionStore.read();
       await _sessionStore.clear();
+      return session;
+    });
+    if (previous != null) unawaited(_revoke(previous));
+  }
+
+  Future<void> _revoke(AuthSession previous) async {
+    try {
+      await _client.revokeSession(previous);
+    } on ApiException {
+      debugPrint('Remote logout unavailable. Local session cleared.');
     }
   }
 
@@ -106,8 +109,9 @@ class ApiAuthRepository implements AuthRepository {
     if (data is! Map<String, dynamic>) {
       throw StateError('Invalid authentication response.');
     }
-    final session = AuthSession.fromAuthResponse(AuthResponse.fromJson(data));
-    await _sessionStore.write(session);
+    final session = AuthSession.fromAuthResponse(
+      AuthResponse.fromJson(data, mediaOrigin: _client.mediaOrigin),
+    );
     return session;
   }
 }

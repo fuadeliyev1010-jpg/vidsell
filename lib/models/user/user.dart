@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
+import '../../core/network/media_url.dart';
 import '../enums/gender.dart';
 import '../enums/role.dart';
+import '../store/store_phone_number.dart';
 
 class User extends Equatable {
   const User({
@@ -15,7 +17,6 @@ class User extends Equatable {
     this.identifier = '',
     this.email = '',
     this.about = '',
-    this.phoneVerified = false,
     this.emailVerified = false,
     String? name,
     String? phone,
@@ -34,11 +35,17 @@ class User extends Equatable {
   final String identifier;
   final String email;
   final String about;
-  final bool phoneVerified;
   final bool emailVerified;
 
   String get name => fullName;
   String get phone => phoneNumber;
+  StorePhoneNumber? get phoneDetails =>
+      countryCode.isEmpty && phoneNumber.isEmpty
+      ? null
+      : StorePhoneNumber(countryCode: countryCode, phoneNumber: phoneNumber);
+  String get fullPhone => '${countryCode.trim()}${phoneNumber.trim()}';
+  bool get phoneVerified =>
+      countryCode.trim().isNotEmpty && phoneNumber.trim().isNotEmpty;
 
   User copyWith({
     String? id,
@@ -54,7 +61,6 @@ class User extends Equatable {
     Gender? gender,
     Role? role,
     DateTime? createdAt,
-    bool? phoneVerified,
     bool? emailVerified,
   }) => User(
     id: id ?? this.id,
@@ -68,29 +74,36 @@ class User extends Equatable {
     gender: gender ?? this.gender,
     role: role ?? this.role,
     createdAt: createdAt ?? this.createdAt,
-    phoneVerified: phoneVerified ?? this.phoneVerified,
     emailVerified: emailVerified ?? this.emailVerified,
   );
 
-  factory User.fromJson(Map<String, dynamic> json) => User(
-    id: '${json['id'] ?? ''}',
-    fullName: '${json['fullName'] ?? json['name'] ?? ''}',
-    countryCode: '${json['countryCode'] ?? ''}',
-    phoneNumber: '${json['phoneNumber'] ?? json['phone'] ?? ''}',
-    avatarUrl: json['avatarUrl'] as String?,
-    gender: json['gender'] == null
-        ? null
-        : Gender.fromCode(json['gender'] as String?),
-    role: json['role'] == null
-        ? null
-        : Role.fromCode(json['role'] as String?),
-    createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
-    identifier: '${json['identifier'] ?? ''}',
-    email: '${json['email'] ?? ''}',
-    about: '${json['about'] ?? ''}',
-    phoneVerified: json['phoneVerified'] == true,
-    emailVerified: json['emailVerified'] == true,
-  );
+  factory User.fromJson(Map<String, dynamic> json, {String? mediaOrigin}) {
+    final phone = json['phone'] is Map
+        ? Map<String, dynamic>.from(json['phone'] as Map)
+        : const <String, dynamic>{};
+    return User(
+      id: '${json['id'] ?? ''}',
+      fullName:
+          '${json['fullName'] ?? json['displayName'] ?? json['name'] ?? ''}',
+      countryCode: '${json['countryCode'] ?? phone['countryCode'] ?? ''}',
+      phoneNumber:
+          '${json['phoneNumber'] ?? phone['phoneNumber'] ?? (json['phone'] is String ? json['phone'] : '')}',
+      avatarUrl: mediaOrigin == null
+          ? json['avatarUrl'] as String?
+          : resolveMediaUrl(json['avatarUrl'] as String?, origin: mediaOrigin),
+      gender: json['gender'] == null
+          ? null
+          : Gender.fromCode(json['gender'] as String?),
+      role: json['role'] == null
+          ? null
+          : Role.fromCode(json['role'] as String?),
+      createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
+      identifier: '${json['identifier'] ?? ''}',
+      email: '${json['email'] ?? ''}',
+      about: '${json['about'] ?? ''}',
+      emailVerified: json['emailVerified'] == true,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -104,7 +117,6 @@ class User extends Equatable {
     'identifier': identifier,
     'email': email,
     'about': about,
-    'phoneVerified': phoneVerified,
     'emailVerified': emailVerified,
   };
 
@@ -121,7 +133,6 @@ class User extends Equatable {
     identifier,
     email,
     about,
-    phoneVerified,
     emailVerified,
   ];
 }

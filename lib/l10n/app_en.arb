@@ -123,6 +123,27 @@
   "boost": "Boost",
   "included": "Included",
   "accountDelete": "Delete account",
+  "accountDeleteConsequences": "Deleting your account removes your listings, store, and favorites. This action cannot be undone.",
+  "changePhone": "Change phone number",
+  "changePassword": "Change password",
+  "currentPassword": "Current password",
+  "newPassword": "New password",
+  "currentPasswordRequired": "Enter your current password.",
+  "passwordMinimumLength": "The password must be at least 8 characters.",
+  "passwordMaximumLength": "The password must be no more than 72 characters.",
+  "passwordSessionsRevoked": "Changing your password signs out all sessions. You will need to log in again.",
+  "phoneSessionsRevoked": "Changing your phone number signs out all sessions. You will need to log in again.",
+  "phoneNumberInvalid": "Enter a valid country code and a 7-15 digit phone number.",
+  "countryCode": "Country code",
+  "phoneNumber": "Phone number",
+  "phoneOtpSendLimit": "You can request at most 3 verification codes within 10 minutes.",
+  "phoneOtpAttemptLimit": "You can try the verification code at most 5 times.",
+  "phoneCodeInvalid": "Enter the 6-digit verification code.",
+  "sendVerificationCode": "Send verification code",
+  "verificationCode": "Verification code",
+  "confirm": "Confirm",
+  "messageDeleteOwn": "Delete message",
+  "messageDeleteSelected": "Delete selected messages",
   "accountDeleteConfirm": "Delete the store account?",
   "storeDelete": "Delete store",
   "storeUnavailable": "Store editing is not supported yet.",
@@ -140,8 +161,15 @@
   "wallet": "Wallet",
   "walletBalance": "Your wallet balance",
   "topUpBalance": "Top up balance",
-  "amountAzn": "Amount (AZN)",
-  "amountRangeError": "Enter an amount between 1 and 5000 AZN",
+  "amountAzn": "Amount",
+  "amountRangeError": "Enter an amount between 1 and 100000 {currency}",
+  "@amountRangeError": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
   "cardholderName": "First and last name",
   "cardNumber": "Card number",
   "month": "Month",
@@ -186,6 +214,12 @@
   "sort": "Sort",
   "activate": "Activate",
   "pauseListing": "Deactivate listing",
+  "listingActivatedSuccess": "Listing activated successfully.",
+  "listingDeactivatedSuccess": "Listing deactivated.",
+  "listingDeletedSuccess": "Listing deleted.",
+  "confirmDeleteListingTitle": "Delete listing?",
+  "confirmDeleteListingMessage": "Are you sure you want to delete this listing?",
+  "listingStatusTransitionNotAllowed": "This listing cannot be changed from its current status.",
   "listingIdLabel": "Listing ID",
   "deleteAccountWarning": "This action will delete your store account and its profile information. Your personal account will not be deleted.",
   "dismiss": "Dismiss",
@@ -202,6 +236,17 @@
   "privacy": "Privacy policy",
   "searchPlaceholder": "Search",
   "storeListings": "All listings from this user",
+  "individualSellerLabel": "Individual seller",
+  "favoriteSummaryCounts": "Listings: {listings} · Searches: {searches} · Stores: {stores}",
+  "reportMisleading": "Misleading information",
+  "storeDirectoryUnavailable": "The store directory is not available in the API.",
+  "@favoriteSummaryCounts": {
+    "placeholders": {
+      "listings": {"type": "int"},
+      "searches": {"type": "int"},
+      "stores": {"type": "int"}
+    }
+  },
   "blockedSeller": "This user is blocked. Unblock them to see their listings.",
   "sellerHours": "Working hours",
   "storeProfileTab": "Profile",
@@ -297,7 +342,7 @@
   "noStore": "You don't have a store",
   "createStorePrompt": "Create a dedicated store page for your business. Switch between accounts without signing out.",
   "accountIdLabel": "ID: {id}",
-  "zeroBalance": "0 AZN",
+  "zeroBalance": "0",
   "efficiency": "Performance",
   "clearFilter": "Clear filter",
   "sellProductPrompt": "Add a product or service you want to sell.",
@@ -389,12 +434,92 @@
   "listingMediaRequired": "Add at least one photo or video to your listing.",
   "listingService": "Service",
   "amountToPay": "Amount due",
+  "promotionContinue": "Continue",
+  "promotionFreeQuotaBadge": "{remaining}/{total} free",
+  "@promotionFreeQuotaBadge": {
+    "description": "Remaining free uses and total included uses for a promotion plan",
+    "placeholders": {
+      "remaining": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "promotionQuotaLimit": "{label} free limit: {remaining}/{total} remaining",
+  "@promotionQuotaLimit": {
+    "description": "Free quota summary for a promotion plan",
+    "placeholders": {
+      "label": {"type": "String"},
+      "remaining": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "promotionRenewsAt": "Renews {date}",
+  "@promotionRenewsAt": {
+    "description": "Promotion limit renewal date",
+    "placeholders": {"date": {"type": "String"}}
+  },
+  "promotionPay": "Pay",
+  "promotionNoService": "No service selected",
+  "promotionInsufficientBalance": "Insufficient balance",
+  "promotionServicesUnavailable": "No promotion services are available right now.",
+  "promotionRefreshWarning": "The operation completed, but details could not be refreshed.",
+  "boostPackageLabel": "{repeats} times (every {hours} hours)",
+  "@boostPackageLabel": {
+    "placeholders": {
+      "repeats": {"type": "int"},
+      "hours": {"type": "int"}
+    }
+  },
+  "listingModerationTitle": "Listing sent for moderation",
+  "listingModerationSummaryListing": "Listing",
+  "listingModerationSummaryService": "Service",
+  "listingModerationSummaryStatus": "Status",
+  "listingModerationMyListings": "My listings",
+  "listingModerationHome": "Home",
+  "promotionPurchaseSuccessTitle": "Promotion purchased",
+  "activeListingStatus": "ACTIVE",
+  "underReviewListingStatus": "UNDER REVIEW",
+  "listingAmountDue": "Amount due",
+  "listingPostedSuccessTitle": "Listing posted",
+  "listingPaidLabel": "Paid",
+  "viewMyListings": "View my listings",
   "listingHome": "Home",
+  "brands": "Brands",
+  "clearFilters": "Clear filters",
+  "sellerType": "Seller type",
+  "sellerTypeIndividual": "Individual",
+  "sellerTypeStore": "Store",
+  "cannotMessageYourself": "You can't send a message to yourself.",
+  "permissionDenied": "You don't have permission to do this.",
+  "storeTitleLabel": "Business title",
+  "legalTitle": "Legal title",
+  "imageUploadProgress": "Uploading image: {percent}%",
+  "@imageUploadProgress": {
+    "placeholders": {
+      "percent": {"type": "int"}
+    }
+  },
+  "imageUploadFailed": "The image could not be uploaded. Please try again.",
+  "invalidEmailAddress": "Enter a valid e-mail address.",
+  "callFailed": "The phone app could not be opened.",
+  "storeFieldsSavedLocallyNote": "This information will be saved when the backend supports it.",
+  "storePhoneNotVerified": "A verified phone number is required to create a store.",
+  "storeApplicationAlreadyExists": "A store application already exists for this account.",
+  "storeApplicationValidationFailed": "The store application contains invalid fields. Check the required information and try again.",
+  "storeApplicationDetailsNotSaved": "Store details were not saved",
+  "storeApplicationPartialFailure": "The application is {status}, but its additional details were not saved (HTTP {httpStatus}, code {code}). Your draft is retained. Retry now or later from Edit store.",
+  "@storeApplicationPartialFailure": {
+    "placeholders": {
+      "status": {"type": "String"},
+      "httpStatus": {"type": "String"},
+      "code": {"type": "String"}
+    }
+  },
   "listingSummary": "Listing",
   "listingPriceLabel": "Price",
+  "listingPriceMustBePositive": "Price must be greater than 0.",
   "newCondition": "New",
   "moderationStatus": "UNDER REVIEW",
-  "zeroAmountAzn": "0.00 AZN",
+  "zeroAmountAzn": "0.00",
   "activateVip": "Activate VIP",
   "activatePremium": "Activate Premium",
   "standardService": "Standard",
@@ -578,6 +703,7 @@
   ,"passwordMinLength": "Password must be at least {count} characters long"
   ,"@passwordMinLength": {"placeholders": {"count": {"type": "int"}}}
   ,"passwordsMismatch": "Passwords do not match"
+  ,"passwordResetComplete": "Password updated. You can now sign in."
   ,"passwordUnchangedHint": "Leave blank if you don't want to change it"
   ,"confirm": "Confirm"
   ,"profileUpdateFailed": "Profile could not be updated: {error}"
@@ -597,6 +723,7 @@
   ,"storeStatusInactive": "Inactive"
   ,"storeStatusSuspended": "Suspended"
   ,"storeStatusRejected": "Rejected"
+  ,"storeAvailableAfterApproval": "This will be available after the store is approved."
   ,"storePendingApproval": "Awaiting approval"
   ,"storePanelActive": "Your store panel is active. You can return to it at any time."
   ,"storeUnderReview": "Your store is being reviewed. You can access the store panel after approval."
@@ -616,6 +743,8 @@
   ,"lastSevenDays": "Last 7 days"
   ,"lastThirtyDays": "Last 30 days"
   ,"searches": "Searches"
+  ,"storeStatsViews": "Views"
+  ,"storeStatsCalls": "Calls"
   ,"messageSingular": "Message"
   ,"activeListingsCount": "Active ({count})"
   ,"@activeListingsCount": {"placeholders": {"count": {"type": "int"}}}
@@ -714,6 +843,13 @@
   ,"listingStatusRejected": "Rejected"
   ,"listingStatusExpired": "Expired"
   ,"listingStatusSold": "Sold"
+  ,"phoneNumberUnavailable": "Phone number unavailable"
+  ,"markListingSold": "Mark as sold"
+  ,"confirmMarkListingSold": "Do you want to mark this listing as sold?"
+  ,"listingMarkedSold": "Listing marked as sold"
+  ,"soldListingsCount": "Sold ({count})"
+  ,"@soldListingsCount": {"placeholders": {"count": {"type": "int"}}}
+  ,"emptySoldListings": "You have no sold listings"
   ,"listingStatusDeleted": "Deleted"
   ,"listingStatusDraft": "Draft"
   ,"listingStatusUnknown": "Unknown"
@@ -730,7 +866,8 @@
   ,"storeVisibleDescription": "Your store and listings will be visible to customers again."
   ,"storeDisableAction": "Deactivate store"
   ,"storeEnableAction": "Activate store"
-  ,"storeVisibilityHelp": "Preview how customers see your store."
+  ,"storeVisibilityHelp": "See how users view your store."
+  ,"storeProfilePreviewTitle": "View your store profile"
   ,"viewMyStore": "View my store"
   ,"storeEnableConfirm": "Reactivate your store?"
   ,"storeDisableConfirm": "Deactivate your store?"
@@ -758,6 +895,13 @@
   ,"storeLogoTitle": "Store logo"
   ,"storeBannerTitle": "Store banner"
   ,"businessEditAddress": "Address"
+  ,"mapChooseAddress": "Choose store location"
+  ,"mapUseThisLocation": "Use this location"
+  ,"mapSelectCityFirst": "Choose a Turkish city before selecting an address."
+  ,"mapGeocodingFailed": "Could not look up this location. Check your connection and try again."
+  ,"mapLocationOutsideCity": "Choose a point inside the selected city."
+  ,"mapLocationNoAddress": "No street address was found here. Move the map pin and try again."
+  ,"mapAttribution": "© OpenStreetMap contributors"
   ,"businessContactNumber": "Contact number"
   ,"saveChanges": "Save changes"
   ,"storeInfo": "Store profile"
@@ -782,4 +926,42 @@
   ,"districtSahil": "Sahil"
   ,"districtYasamal": "Yasamal"
   ,"districtGanjlik": "Ganjlik"
+  ,"paymentMethod": "Payment method"
+  ,"paymentMethodCard": "Card"
+  ,"paymentMethodBankTransfer": "Bank transfer"
+  ,"topUpPaymentAmount": "Payment amount"
+  ,"merchantTaxIdLabel": "Tax ID"
+  ,"merchantContactNumberLabel": "Contact number"
+  ,"cardholderNameLabel": "Name on card"
+  ,"cardNumberLabel": "Card number"
+  ,"cardExpiryMonthLabel": "Month"
+  ,"cardExpiryYearLabel": "Year"
+  ,"cardCvvLabel": "CVV"
+  ,"topUpTestNotice": "Test version: card details are not saved."
+  ,"bankTransferPay": "Pay by bank transfer"
+  ,"topUpConfirm": "Confirm"
+  ,"topUpNameRequired": "Name on card is required."
+  ,"topUpCardNumberInvalid": "Enter a 16-digit card number."
+  ,"topUpExpiryMonthInvalid": "Enter a month from 01 to 12."
+  ,"topUpExpiryYearInvalid": "Enter a 2-digit year."
+  ,"topUpCvvInvalid": "Enter a 3- or 4-digit CVV."
+  ,"topUpPaymentUnavailable": "Payment is currently unavailable."
+  ,"topUpSuccessMessage": "Wallet top-up successful."
+  ,"bankTransferTitle": "Pay by bank transfer"
+  ,"topUpStatusPending": "Payment pending"
+  ,"topUpStatusCompleted": "Completed"
+  ,"topUpStatusFailed": "Payment failed"
+  ,"topUpStatusExpired": "Expired"
+  ,"topUpInvoiceNumber": "Invoice: {number}"
+  ,"@topUpInvoiceNumber": {"placeholders": {"number": {"type": "String"}}}
+  ,"checkPaymentStatus": "Check payment status"
+  ,"walletInsufficientBalance": "Your wallet balance is insufficient. Top up your wallet to continue."
+  ,"freeDailyPromotions": "{count} free promotions available today"
+  ,"@freeDailyPromotions": {"placeholders": {"count": {"type": "int"}}}
+  ,"sellerType": "Seller type"
+  ,"individual": "Individual"
+  ,"store": "Store"
+  ,"listingCreatedActive": "Your listing is active"
+  ,"listingCreatedActiveDescription": "Your product is now available to customers."
+  ,"listingCreatedVideoFailed": "Your listing was created, but its video could not be attached."
 }

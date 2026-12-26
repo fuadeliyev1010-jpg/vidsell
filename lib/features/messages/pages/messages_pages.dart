@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -8,9 +10,12 @@ import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/features/messages/model/message_item_model.dart';
 import 'package:vidsell/features/messages/model/conversation_model.dart';
-import 'package:vidsell/features/messages/pages/chat_detail_page.dart';
+import 'package:vidsell/features/messages/utils/open_chat.dart';
 import 'package:vidsell/features/messages/pages/notification_page.dart';
 import 'package:vidsell/features/messages/repositories/messaging_repository.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_event.dart';
+import 'package:vidsell/features/messages/realtime/chat_realtime_service.dart';
+import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/messages/widgets/message_tile.dart';
 
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
@@ -23,6 +28,7 @@ class MessagesPage extends StatefulWidget {
 }
 
 class _MessagesPageState extends State<MessagesPage> {
+  late final MessagingRepository _repository;
   int _selectedFilterIndex = 0;
   int _selectedSortIndex = 0;
 
@@ -31,6 +37,12 @@ class _MessagesPageState extends State<MessagesPage> {
   bool _isLoading = false;
   Object? _loadError;
   List<ConversationModel> _conversations = [];
+  late final ChatRealtimeService _realtimeService;
+  StreamSubscription<ChatRealtimeEvent>? _realtimeSubscription;
+  StreamSubscription<bool>? _connectionSubscription;
+  Timer? _pollTimer;
+  bool _isPolling = false;
+  bool _pollErrorShown = false;
 
   List<String> get _filterOptions => [
     context.l10n.messageFilterAll,
@@ -70,7 +82,14 @@ class _MessagesPageState extends State<MessagesPage> {
   @override
   void initState() {
     super.initState();
+    _repository = context.read<MessagingRepository>();
+    _realtimeService = context.read<ChatRealtimeService>();
+    _realtimeSubscription = _realtimeService.events.listen(_onRealtimeEvent);
+    _connectionSubscription = _realtimeService.connectionStates.listen((_) {
+      _updatePolling();
+    });
     _loadConversations();
+    _updatePolling();
   }
 
   Future<void> _loadConversations() async {
@@ -79,14 +98,13 @@ class _MessagesPageState extends State<MessagesPage> {
       _loadError = null;
     });
     try {
-      final conversations = await context
-          .read<MessagingRepository>()
-          .fetchConversations();
+      final conversations = await _repository.fetchConversations();
       if (!mounted) return;
       setState(() {
-        _conversations = conversations;
+        _conversations = uniqueConversationThreads(conversations);
         _isLoading = false;
       });
+      _updatePolling();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -94,6 +112,101 @@ class _MessagesPageState extends State<MessagesPage> {
         _isLoading = false;
       });
     }
+  }
+
+  void _onRealtimeEvent(ChatRealtimeEvent event) {
+    if (!mounted) return;
+    if (event is ChatRealtimeMessageCreated) {
+      final currentUserId = context.read<AuthBloc>().state.session?.user.id;
+      final isMe =
+          currentUserId != null && event.message.senderId == currentUserId;
+      final index = _conversations.indexWhere(
+        (conversation) => conversation.id == event.conversationId,
+      );
+      if (index < 0) return;
+      final conversation = _conversations[index];
+      final isOpen =
+          _realtimeService.activeConversationId == event.conversationId;
+      final unreadCount = isOpen
+          ? 0
+          : isMe
+          ? conversation.unreadCount
+          : conversation.unreadCount + 1;
+      final updated = conversation.copyWith(
+        lastMessage: event.message.text,
+        lastMessageId: event.message.id,
+        updatedAt: event.message.createdAt ?? DateTime.now(),
+        unreadCount: unreadCount,
+      );
+      setState(() {
+        _conversations
+          ..removeAt(index)
+          ..insert(0, updated);
+      });
+    } else if (event is ChatRealtimeMessageDeleted) {
+      final index = _conversations.indexWhere(
+        (conversation) =>
+            conversation.id == event.conversationId &&
+            conversation.lastMessageId == event.messageId,
+      );
+      if (index < 0) return;
+      setState(() {
+        _conversations[index] = _conversations[index].copyWith(
+          lastMessage: context.l10n.deletedMessage,
+          clearLastMessageId: true,
+        );
+      });
+    } else if (event is ChatRealtimeConversationDeleted) {
+      setState(() {
+        _conversations.removeWhere(
+          (conversation) => conversation.id == event.conversationId,
+        );
+      });
+    }
+  }
+
+  void _updatePolling() {
+    final shouldPoll =
+        _realtimeService.isEnabled && !_realtimeService.isConnected;
+    if (!shouldPoll) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      return;
+    }
+    _pollTimer ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollConversations(),
+    );
+  }
+
+  Future<void> _pollConversations() async {
+    if (_isPolling || _isLoading) return;
+    _isPolling = true;
+    try {
+      final conversations = await _repository.fetchConversations();
+      if (!mounted) return;
+      setState(() {
+        _conversations = uniqueConversationThreads(conversations);
+      });
+      _pollErrorShown = false;
+    } catch (error) {
+      if (mounted && !_pollErrorShown) {
+        _pollErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.localizedApiError(error))),
+        );
+      }
+    } finally {
+      _isPolling = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _realtimeSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    super.dispose();
   }
 
   void _toggleSelection(String id) {
@@ -191,29 +304,31 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 
   Future<void> _performDeleteAction() async {
-    final repository = context.read<MessagingRepository>();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     final selectedIds = _selectedItemIds.toList();
     setState(() {
       _isLoading = true;
     });
 
     try {
-      await repository.deleteConversations(selectedIds);
-      final conversations = await repository.fetchConversations();
+      await _repository.deleteConversations(selectedIds);
+      final conversations = await _repository.fetchConversations();
       if (!mounted) return;
       setState(() {
-        _conversations = conversations;
+        _conversations = uniqueConversationThreads(conversations);
         _isLoading = false;
-        _exitSelectionMode();
+        _isSelectionMode = false;
+        _selectedItemIds.clear();
       });
     } catch (error) {
       if (!mounted) return;
       var displayedError = error;
       try {
-        final conversations = await repository.fetchConversations();
+        final conversations = await _repository.fetchConversations();
         if (!mounted) return;
         setState(() {
-          _conversations = conversations;
+          _conversations = uniqueConversationThreads(conversations);
           _isLoading = false;
         });
       } catch (refreshError) {
@@ -226,9 +341,11 @@ class _MessagesPageState extends State<MessagesPage> {
           _isLoading = false;
         });
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(displayedError.toString())));
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(displayedError.toString())),
+        );
+      }
     }
   }
 
@@ -529,7 +646,7 @@ class _MessagesPageState extends State<MessagesPage> {
                           child: TextButton(
                             onPressed: _loadConversations,
                             child: Text(
-                              _loadError.toString(),
+                              context.l10n.localizedApiError(_loadError!),
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -561,20 +678,15 @@ class _MessagesPageState extends State<MessagesPage> {
                                 if (_isSelectionMode) {
                                   _toggleSelection(item.id);
                                 } else {
-                                  await context.goTo<void>(
-                                    ChatDetailPage(
-                                      conversationId: item.id,
-                                      userName: item.sender,
-                                      userAvatar: item.avatarUrl,
-                                      listingId:
-                                          _conversations[index].listingId,
-                                      listingTitle:
-                                          _conversations[index].listingTitle,
-                                      listingImage:
-                                          _conversations[index].listingImage,
-                                      listingPrice:
-                                          _conversations[index].listingPrice,
-                                    ),
+                                  final conversation = _conversations[index];
+                                  await openChat(
+                                    context,
+                                    otherUserId: conversation.otherUser.id,
+                                    conversationId: conversation.id,
+                                    conversation: conversation,
+                                    productId: conversation.product?.id,
+                                    otherUserName: item.sender,
+                                    otherUserAvatar: item.avatarUrl,
                                   );
                                   if (mounted) _loadConversations();
                                 }

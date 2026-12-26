@@ -1,30 +1,30 @@
-// TODO(api): verify against /i18n/enums or openapi.json
+// TODO(api): not exposed by /i18n/enums; confirm with backend.
 final class PaymentMethod {
-  const PaymentMethod._(this.code, this._kind);
+  const PaymentMethod._(this.code);
 
-  static const card = PaymentMethod._('CARD', 'card');
-  static const bankTransfer = PaymentMethod._('BANK_TRANSFER', 'bankTransfer');
-  static const unknown = PaymentMethod._('UNKNOWN', 'unknown');
+  static const unknown = PaymentMethod._('UNKNOWN');
+  static const card = PaymentMethod._('CARD');
+  static const bankTransfer = PaymentMethod._('BANK_TRANSFER');
+  static const values = [card, bankTransfer];
 
   final String code;
-  final String _kind;
 
-  bool get isUnknown => _kind == 'unknown';
+  bool get isUnknown => code == unknown.code;
 
   static PaymentMethod fromCode(Object? rawCode) {
-    final normalized = rawCode?.toString().trim().toUpperCase();
-    return switch (normalized) {
+    final code = rawCode?.toString().trim();
+    return switch (code?.toUpperCase()) {
       'CARD' => card,
       'BANK_TRANSFER' => bankTransfer,
-      'UNKNOWN' || null || '' => unknown,
-      _ => PaymentMethod._(rawCode.toString(), 'unknown'),
+      null || '' => unknown,
+      _ => unknown,
     };
   }
 
   @override
   bool operator ==(Object other) =>
-      other is PaymentMethod && other._kind == _kind;
+      other is PaymentMethod && other.code == code;
 
   @override
-  int get hashCode => _kind.hashCode;
+  int get hashCode => code.hashCode;
 }

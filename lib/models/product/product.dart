@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../core/utils/currency_formatter.dart';
+import '../../core/network/media_url.dart';
 import '../enums/delivery_type.dart';
 import '../enums/product_category.dart';
 import '../enums/product_condition.dart';
@@ -7,6 +9,7 @@ import '../enums/product_status.dart';
 import '../enums/product_subcategory.dart';
 import '../enums/promotion_type.dart';
 import '../enums/seller_type.dart';
+import '../store/store_phone_number.dart';
 
 class Product {
   const Product({
@@ -15,7 +18,7 @@ class Product {
     required this.price,
     this.originalPrice,
     this.discountPercent,
-    this.currency = 'TRY',
+    this.currency = fallbackCurrencyCode,
     this.description = '',
     this.category,
     this.categoryLabel,
@@ -28,6 +31,7 @@ class Product {
     this.promotionType,
     this.promotionTypeLabel,
     this.imageUrls = const [],
+    this.thumbnailUrl,
     this.averageRating,
     this.reviewCount = 0,
     this.viewCount = 0,
@@ -82,6 +86,7 @@ class Product {
   final PromotionType? promotionType;
   final String? promotionTypeLabel;
   final List<String> imageUrls;
+  final String? thumbnailUrl;
   final double? averageRating;
   final int reviewCount;
   final int viewCount;
@@ -91,7 +96,7 @@ class Product {
   final String? sellerName;
   final String? sellerHandle;
   final String? sellerAvatarUrl;
-  final String? sellerPhone;
+  final StorePhoneNumber? sellerPhone;
   final String? businessId;
   final String? categoryId;
   final String? subcategoryId;
@@ -118,14 +123,18 @@ class Product {
   final DateTime? updatedAt;
 
   List<String> get mediaUrls => imageUrls;
+  String? get sellerPhoneDisplay => sellerPhone?.fullNumber;
 
-  factory Product.fromJson(Map<String, dynamic> json) => Product(
-    id: '${json['id'] ?? ''}',
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    String? mediaOrigin,
+  }) => Product(
+    id: '${json['id'] ?? json['productId'] ?? ''}',
     title: '${json['title'] ?? ''}',
     price: _double(json['price']),
     originalPrice: _doubleOrNull(json['originalPrice']),
     discountPercent: _doubleOrNull(json['discountPercent']),
-    currency: '${json['currency'] ?? 'TRY'}',
+    currency: '${json['currency'] ?? fallbackCurrencyCode}',
     description: '${json['description'] ?? ''}',
     category: _category(json['category']),
     categoryLabel: json['categoryLabel'] as String?,
@@ -143,21 +152,34 @@ class Product {
             json['promotionType']?.toString().toUpperCase(),
           ),
     promotionTypeLabel: json['promotionTypeLabel'] as String?,
-    imageUrls: _strings(json['imageUrls']),
+    imageUrls: _strings(
+      json['imageUrls'] ??
+          [
+            if (json['imageUrl'] is String)
+              json['imageUrl'] as String
+            else if (json['thumbnailUrl'] is String)
+              json['thumbnailUrl'] as String,
+          ],
+    ).map((url) => _resolveMedia(url, mediaOrigin)).nonNulls.toList(),
+    thumbnailUrl: _resolveMedia(json['thumbnailUrl'] as String?, mediaOrigin),
     averageRating: _doubleOrNull(json['averageRating']),
     reviewCount: _int(json['reviewCount']),
     viewCount: _int(json['viewCount']),
     shareCount: _int(json['shareCount']),
     distanceKm: _doubleOrNull(json['distanceKm']),
     sellerId: json['sellerId'] as String?,
-    sellerName: json['sellerName'] as String?,
+    sellerName:
+        json['sellerName'] as String? ?? json['sellerFullName'] as String?,
     sellerHandle: json['sellerHandle'] as String?,
-    sellerAvatarUrl:
-        json['sellerAvatarUrl'] as String? ?? json['sellerAvatar'] as String?,
-    sellerPhone:
-        json['sellerPhone'] as String? ??
-        json['phoneNumber'] as String? ??
-        json['phone'] as String?,
+    sellerAvatarUrl: _resolveMedia(
+      json['sellerAvatarUrl'] as String? ?? json['sellerAvatar'] as String?,
+      mediaOrigin,
+    ),
+    sellerPhone: json['sellerPhone'] is Map
+        ? StorePhoneNumber.fromJson(
+            Map<String, dynamic>.from(json['sellerPhone'] as Map),
+          )
+        : null,
     businessId: json['businessId']?.toString(),
     categoryId: json['categoryId']?.toString(),
     subcategoryId: json['subcategoryId']?.toString(),
@@ -208,6 +230,7 @@ class Product {
     if (promotionType != null) 'promotionType': promotionType!.code,
     if (promotionTypeLabel != null) 'promotionTypeLabel': promotionTypeLabel,
     'imageUrls': imageUrls,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
     if (averageRating != null) 'averageRating': averageRating,
     'reviewCount': reviewCount,
     'viewCount': viewCount,
@@ -217,7 +240,7 @@ class Product {
     if (sellerName != null) 'sellerName': sellerName,
     if (sellerHandle != null) 'sellerHandle': sellerHandle,
     if (sellerAvatarUrl != null) 'sellerAvatarUrl': sellerAvatarUrl,
-    if (sellerPhone != null) 'sellerPhone': sellerPhone,
+    if (sellerPhone != null) 'sellerPhone': sellerPhone!.toJson(),
     if (businessId != null) 'businessId': businessId,
     if (categoryId != null) 'categoryId': categoryId,
     if (subcategoryId != null) 'subcategoryId': subcategoryId,
@@ -245,13 +268,15 @@ class Product {
   };
 
   static double _double(dynamic value) => _doubleOrNull(value) ?? 0;
+  static String? _resolveMedia(String? value, String? origin) =>
+      origin == null ? value : resolveMediaUrl(value, origin: origin);
   static double? _doubleOrNull(dynamic value) =>
       value is num ? value.toDouble() : double.tryParse('$value');
   static int _int(dynamic value) =>
       value is int ? value : int.tryParse('$value') ?? 0;
   static List<String> _strings(dynamic value) {
     final decoded = switch (value) {
-      String raw => _decodeList(raw),
+      String raw => _decodeStringOrUrl(raw),
       List<dynamic> list => list,
       _ => const <dynamic>[],
     };
@@ -267,14 +292,16 @@ class Product {
         .toList(growable: false);
   }
 
-  static List<dynamic> _decodeList(String raw) {
-    if (raw.trim().isEmpty) return const [];
+  static List<dynamic> _decodeStringOrUrl(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return const [];
     try {
-      final decoded = jsonDecode(raw);
-      return decoded is List ? decoded : const [];
+      final decoded = jsonDecode(value);
+      if (decoded is List) return decoded;
     } on FormatException {
-      return const [];
+      return [value];
     }
+    return [value];
   }
 
   static ProductCategory? _category(dynamic value) {

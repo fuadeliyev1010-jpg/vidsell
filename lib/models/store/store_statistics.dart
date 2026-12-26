@@ -1,34 +1,39 @@
-// TODO(api): verify against openapi.json or a real response
 class StoreStatistics {
   const StoreStatistics({
     this.views,
+    this.calls,
+    this.messages,
     this.listings,
     this.followers,
-    this.responseRate,
-    this.averageResponseTimeMinutes,
-    this.callsReceived,
-    this.messagesReceived,
+    this.range,
+    this.series = const [],
   });
 
   final int? views;
+  final int? calls;
+  final int? messages;
   final int? listings;
   final int? followers;
-  final double? responseRate;
-  final int? averageResponseTimeMinutes;
-  final int? callsReceived;
-  final int? messagesReceived;
+  final String? range;
+  final List<DailyPoint> series;
 
   factory StoreStatistics.fromJson(Map<String, dynamic> json) =>
       StoreStatistics(
         views: _intOrNull(json['views']),
-        listings: _intOrNull(json['listings'] ?? json['products']),
+        calls: _intOrNull(json['calls']),
+        messages: _intOrNull(json['messages']),
+        listings: _intOrNull(json['listings']),
         followers: _intOrNull(json['followers']),
-        responseRate: _doubleOrNull(json['responseRate']),
-        averageResponseTimeMinutes: _intOrNull(
-          json['averageResponseTimeMinutes'] ?? json['averageResponseTime'],
-        ),
-        callsReceived: _intOrNull(json['callsReceived']),
-        messagesReceived: _intOrNull(json['messagesReceived']),
+        range: json['range'] as String?,
+        series: json['series'] is List
+            ? (json['series'] as List)
+                  .whereType<Map>()
+                  .map(
+                    (item) =>
+                        DailyPoint.fromJson(Map<String, dynamic>.from(item)),
+                  )
+                  .toList(growable: false)
+            : const [],
       );
 
   static int? _intOrNull(Object? value) => value is num
@@ -36,6 +41,20 @@ class StoreStatistics {
       : value == null
       ? null
       : int.tryParse('$value');
-  static double? _doubleOrNull(Object? value) =>
-      value is num ? value.toDouble() : double.tryParse('$value');
+}
+
+class DailyPoint {
+  const DailyPoint({this.date, this.views, this.calls, this.messages});
+
+  final DateTime? date;
+  final int? views;
+  final int? calls;
+  final int? messages;
+
+  factory DailyPoint.fromJson(Map<String, dynamic> json) => DailyPoint(
+    date: DateTime.tryParse('${json['date'] ?? ''}'),
+    views: StoreStatistics._intOrNull(json['views']),
+    calls: StoreStatistics._intOrNull(json['calls']),
+    messages: StoreStatistics._intOrNull(json['messages']),
+  );
 }

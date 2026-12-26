@@ -49,12 +49,13 @@ void main() {
         ),
       );
 
-      final pending = await ownerListings.fetchMyListings();
-      expect(pending.single.id, created.id);
-      expect(pending.single.status, ProductStatus.underReview);
+      final owned = await ownerListings.fetchMyListings();
+      expect(owned.single.id, created.id);
+      expect(created.status, ProductStatus.underReview);
+      expect(owned.single.status, ProductStatus.underReview);
 
-      await ownerListings.updateListingStatus(created.id, ProductStatus.active);
-      final discovered = await homeRepository.fetchListings(limit: 50);
+      await ownerListings.activateListing(created.id);
+      final discovered = await homeRepository.fetchListings(size: 50);
       final visibleListing = discovered.listings.singleWhere(
         (listing) => listing.id == created.id,
       );
@@ -75,7 +76,7 @@ void main() {
       expect(await ownerListings.fetchMyListings(), isEmpty);
       expect(
         (await homeRepository.fetchListings(
-          limit: 50,
+          size: 50,
         )).listings.any((listing) => listing.id == created.id),
         isFalse,
       );

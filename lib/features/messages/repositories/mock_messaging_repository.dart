@@ -27,38 +27,48 @@ class MockMessagingRepository implements MessagingRepository {
   }
 
   @override
-  Future<ConversationModel> getOrCreateConversation({
-    required String participantId,
-    required String? listingId,
+  Future<ConversationModel> createConversation({
+    required String recipientId,
+    required String? productId,
+    required String content,
     required String participantName,
     String? participantAvatar,
     String? listingTitle,
     String? listingImage,
     String? listingPrice,
   }) async {
-    for (final conversation in _conversations.values) {
-      if (conversation.participantId == participantId &&
-          conversation.listingId == listingId) {
-        return conversation;
-      }
+    final trimmedContent = content.trim();
+    if (trimmedContent.isEmpty || trimmedContent.runes.length > 2000) {
+      throw ArgumentError.value(
+        content,
+        'content',
+        'Message content must be between 1 and 2000 characters.',
+      );
     }
 
     final id = 'mock-conversation-${_nextId++}';
     final conversation = ConversationModel(
       id: id,
-      participantId: participantId,
+      participantId: recipientId,
       participantName: participantName,
       participantAvatar: participantAvatar,
-      listingId: listingId,
+      listingId: productId,
       listingTitle: listingTitle,
       listingImage: listingImage,
       listingPrice: listingPrice,
-      lastMessage: '',
+      lastMessage: trimmedContent,
       updatedAt: DateTime.now(),
       unreadCount: 0,
     );
+    final message = ChatMessageModel(
+      id: 'mock-message-${_nextId++}',
+      conversationId: id,
+      text: trimmedContent,
+      createdAt: conversation.updatedAt,
+      isMe: true,
+    );
     _conversations[id] = conversation;
-    _messages[id] = [];
+    _messages[id] = [message];
     return conversation;
   }
 
@@ -78,22 +88,39 @@ class MockMessagingRepository implements MessagingRepository {
   }
 
   @override
+  Future<void> setConversationMuted(String conversationId, bool muted) async {
+    final conversation = _requireConversation(conversationId);
+    _conversations[conversationId] = _copyConversation(
+      conversation,
+      muted: muted,
+    );
+  }
+
+  @override
   Future<ChatMessageModel> sendMessage(
     String conversationId,
     String text,
   ) async {
+    final trimmedText = text.trim();
+    if (trimmedText.isEmpty || trimmedText.runes.length > 2000) {
+      throw ArgumentError.value(
+        text,
+        'text',
+        'Message content must be between 1 and 2000 characters.',
+      );
+    }
     final conversation = _requireConversation(conversationId);
     final message = ChatMessageModel(
       id: 'mock-message-${_nextId++}',
       conversationId: conversationId,
-      text: text,
+      text: trimmedText,
       createdAt: DateTime.now(),
       isMe: true,
     );
     _messages[conversationId]!.add(message);
     _conversations[conversationId] = _copyConversation(
       conversation,
-      lastMessage: text,
+      lastMessage: trimmedText,
       updatedAt: message.createdAt,
     );
     return message;
@@ -171,6 +198,7 @@ class MockMessagingRepository implements MessagingRepository {
     String? lastMessage,
     DateTime? updatedAt,
     int? unreadCount,
+    bool? muted,
   }) => ConversationModel(
     id: conversation.id,
     participantId: conversation.participantId,
@@ -183,5 +211,6 @@ class MockMessagingRepository implements MessagingRepository {
     lastMessage: lastMessage ?? conversation.lastMessage,
     updatedAt: updatedAt ?? conversation.updatedAt,
     unreadCount: unreadCount ?? conversation.unreadCount,
+    muted: muted ?? conversation.muted,
   );
 }
