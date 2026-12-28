@@ -191,7 +191,7 @@ class _ListingMapViewState extends State<ListingMapView> {
             ),
           ),
 
-          // District label
+          // Map attribution
           Positioned(
             left: 12.w,
             bottom: 8.h,
@@ -202,7 +202,7 @@ class _ListingMapViewState extends State<ListingMapView> {
                 borderRadius: BorderRadius.circular(6.r),
               ),
               child: Text(
-                context.l10n.cityIstanbul,
+                context.l10n.mapAttribution,
                 style: TextStyle(
                   color: Colors.white70,
                   fontSize: 10.sp,
@@ -214,7 +214,8 @@ class _ListingMapViewState extends State<ListingMapView> {
           ),
 
           // Selected Item Floating Callout Banner (when a pin is tapped)
-          if (_selectedPinIndex != null &&
+          if (widget.onListingSelected == null &&
+              _selectedPinIndex != null &&
               _selectedPinIndex! < widget.listings.length &&
               pins[_selectedPinIndex!] != null)
             Positioned(

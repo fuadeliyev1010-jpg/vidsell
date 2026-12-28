@@ -17,6 +17,19 @@ class ApiPromotionRepository implements PromotionRepository {
     }
   }
 
+  Future<Map<String, int>> remainingQuota() async {
+    _requirePromotionsEnabled();
+    final data = await _client.get('/promotions/availability');
+    if (data is! Map || data['plans'] is! List) return {};
+    return {
+      for (final plan in (data['plans'] as List).whereType<Map>())
+        if (plan['type'] is String &&
+            plan['freeRemaining'] is int &&
+            (plan['freeRemaining'] as int) >= 0)
+          plan['type'] as String: plan['freeRemaining'] as int,
+    };
+  }
+
   @override
   Future<PromotionCatalog> fetchPackages() async {
     _requirePromotionsEnabled();

@@ -542,7 +542,7 @@ class ApiClient {
     );
     final safeUri = uri.replaceAllMapped(
       RegExp(
-        r'([?&][^=&#]*(?:access[_-]?token|refresh[_-]?token|token|password|otp|code)[^=&#]*=)[^&#]*',
+        r'([?&][^=&#]*(?:access[_-]?token|refresh[_-]?token|token|password|otp|code|lat|lng)[^=&#]*=)[^&#]*',
         caseSensitive: false,
       ),
       (match) => '${match[1]}[REDACTED]',

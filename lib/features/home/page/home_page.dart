@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -431,7 +432,9 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: AppColor.primaryColor.withValues(alpha: 0.4),
       onPressed: () => setState(() => _isMuted = !_isMuted),
     ),
-    if (listing.product?.shareUrl?.isNotEmpty == true) ...[
+    if (listing.product?.shareUrl?.isNotEmpty == true ||
+        (listing.product?.id.isNotEmpty == true &&
+            context.read<MarketplaceApi?>() != null)) ...[
       8.width,
       AppIconButton(
         width: 40.w,
@@ -442,7 +445,10 @@ class _HomePageState extends State<HomePage> {
         onPressed: () => showShareBottomSheet(
           context,
           sellerName: _sellerName(listing),
-          link: listing.product!.shareUrl!,
+          link: listing.product!.shareUrl ?? '',
+          resolve: context.read<MarketplaceApi?>() == null
+              ? null
+              : () => context.read<MarketplaceApi>().share(listing.product!.id),
         ),
       ),
     ],

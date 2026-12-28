@@ -18,7 +18,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
 | POST `/api/v1/auth/forgot-password` | USED | Forgot password | Yes | — |
-| POST `/api/v1/auth/google` | WIRED | Requires Google client IDs | No | L |
+| POST `/api/v1/auth/google` | USED | Sign in when Google clients are configured | Yes | — |
 | POST `/api/v1/auth/login` | USED | Login | Yes | — |
 | POST `/api/v1/auth/logout` | USED | Account/logout | Yes | — |
 | POST `/api/v1/auth/refresh` | USED | Authenticated API requests after token expiry | Yes (background) | — |
@@ -113,32 +113,32 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 |---|---|---|---|---|
 | DELETE `/api/v1/products/{id}` | USED | My listings deletion | Yes | — |
 | GET `/api/v1/products` | USED | Product catalog and filtered results | Yes | — |
-| GET `/api/v1/products/brands` | NOT USED | Listing-form brand autocomplete; only a plain text field exists | Partial | M |
+| GET `/api/v1/products/brands` | USED | Brand suggestions for new and edited listings | Yes | — |
 | GET `/api/v1/products/categories` | USED | Category pickers | Yes | — |
-| GET `/api/v1/products/cities` | MOCK-ONLY | City pickers use the local/mock city catalog | Yes | S |
-| GET `/api/v1/products/conditions` | NOT USED | New-listing condition selector currently uses local enum values | Yes | S |
-| GET `/api/v1/products/map` | NOT USED | Discover map; currently populated through the feed/products flow | Yes | M |
+| GET `/api/v1/products/cities` | USED | City picker prioritizes recognized API cities and retains all 81 Turkish provinces | Yes | — |
+| GET `/api/v1/products/conditions` | USED | Create and edit condition choices | Yes | — |
+| GET `/api/v1/products/map` | USED | Discover → Nearby map pins | Yes | — |
 | GET `/api/v1/products/me` | USED | My listings | Yes | — |
 | GET `/api/v1/products/me/status-counts` | USED | My-listing status tabs | Yes | — |
-| GET `/api/v1/products/nearby` | NOT USED | Nearby/map results; current home repository uses feed/products endpoints | Yes | M |
-| GET `/api/v1/products/popular/brands` | NOT USED | Listing-form brand suggestions; no suggestion list is implemented | Partial | M |
-| GET `/api/v1/products/popular/models` | NOT USED | Listing-form model suggestions; no suggestion list is implemented | Partial | M |
+| GET `/api/v1/products/nearby` | USED | Discover → Nearby paginated results | Yes | — |
+| GET `/api/v1/products/popular/brands` | USED | Popular brands first in listing forms | Yes | — |
+| GET `/api/v1/products/popular/models` | USED | Model suggestions in listing forms | Yes | — |
 | GET `/api/v1/products/subcategories` | USED | Category/subcategory pickers | Yes | — |
-| GET `/api/v1/products/subcategory-options` | NOT USED | Category/subcategory pickers currently use other catalog endpoints | Yes | M |
+| GET `/api/v1/products/subcategory-options` | USED | Category-specific codes and labels | Yes | — |
 | GET `/api/v1/products/{id}` | USED | Product details | Yes | — |
 | POST `/api/v1/products` | USED | Create listing | Yes | — |
 | POST `/api/v1/products/{id}/activate` | USED | Activate listing | Yes | — |
 | POST `/api/v1/products/{id}/deactivate` | USED | Deactivate listing | Yes | — |
-| POST `/api/v1/products/{id}/share` | NOT USED | Product share sheet uses native/platform sharing; backend share tracking is not called | Yes | S |
+| POST `/api/v1/products/{id}/share` | USED | Feed sharing requests a link after an action is chosen | Yes | — |
 | POST `/api/v1/products/{id}/sold` | USED | Mark listing sold | Yes | — |
-| POST `/api/v1/products/{id}/submit-review` | NOT USED | Product review flow uses `/products/{productId}/reviews` instead | Yes | S |
+| POST `/api/v1/products/{id}/submit-review` | USED | Owner submits an active listing for moderation after confirmation | Yes | — |
 | PUT `/api/v1/products/{id}` | USED | Edit listing in Cabinet | Yes | — |
 
 ## promotion-controller
 
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
-| GET `/api/v1/promotions/availability` | NOT USED | Listing promotion pages use package/purchase operations instead | Yes | S |
+| GET `/api/v1/promotions/availability` | USED | Free quota by service when promotions are enabled | Yes | — |
 | POST `/api/v1/products/{id}/promote` | NOT USED | Listing promotion flow uses promotion-purchase endpoint instead | Yes | S |
 
 ## promotion-purchase-controller
@@ -193,7 +193,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | GET `/api/v1/storefronts/me/statistics` | USED | Business statistics | Yes | — |
 | GET `/api/v1/storefronts/{sellerId}` | USED | Public storefront profile | Yes | — |
 | GET `/api/v1/storefronts/{sellerId}/products` | USED | Public storefront listings | Yes | — |
-| GET `/api/v1/storefronts/{sellerId}/response-rate` | NOT USED | Public storefront response-rate display; no app UI/model field found | No | M |
+| GET `/api/v1/storefronts/{sellerId}/response-rate` | USED | Store profile response rate | Yes | — |
 | POST `/api/v1/storefronts/me/application` | USED | Create store application | Yes | — |
 | POST `/api/v1/storefronts/me/deactivate` | USED | Deactivate own store | Yes | — |
 | POST `/api/v1/storefronts/me/reactivate` | USED | Reactivate own store | Yes | — |
@@ -206,7 +206,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
 | DELETE `/api/v1/users/{blockedId}/block` | USED | Unblock user | Yes | — |
-| GET `/api/v1/users/blocked` | USED | Blocked-user data | Yes (repository/API; no dedicated screen) | — |
+| GET `/api/v1/users/blocked` | USED | Settings → Blocked users | Yes | — |
 | POST `/api/v1/users/{blockedId}/block` | USED | Block user | Yes | — |
 
 ## user-controller
@@ -239,18 +239,8 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | POST `/api/v1/wallet/top-up` | USED | Start wallet top-up | Yes | — |
 | POST `/api/v1/wallet/top-up/{id}/confirm` | USED | Confirm wallet top-up | Yes | — |
 
-## Reverse check: app calls missing from live spec
+## Remaining checks
 
-None found. All app backend paths found in the API repositories and direct `ApiClient` calls match a non-admin live operation after normalizing `/api/v1` and path-parameter names.
-
-## Quick wins
-
-- **GET `/api/v1/products/cities`** — city-picker UI exists; replace the static/mock catalog with the API-backed catalog.
-- **GET `/api/v1/products/conditions`** — the listing condition selector exists; load its values from the endpoint instead of the local enum list.
-
-## New work
-
-- Verify Google sign-in with configured clients. See [mobile setup](PHASE3_SETUP.md).
-- **M:** Add brand/model autocomplete UI and wire the brand/popular-brand/popular-model endpoints; add a response-rate display before wiring its endpoint.
-- **M:** Integrate the map/nearby and subcategory-options endpoints with their existing map and category-picker screens; this needs response/query mapping beyond a simple repository call.
-- **S (optional/alternative routes):** Promotion availability and `/products/{id}/promote` are not needed by the current package/purchase flow; `/products/{id}/submit-review` duplicates the used reviews route; `/products/{id}/share` is not needed for native sharing unless backend share tracking is desired.
+- The optional Apple sign-in adapter expects a proposed `POST /auth/apple` route absent from the saved snapshot. See [provider setup](PHASE3_SETUP.md).
+- Keep package-based promotion purchases. Calling the alternative `/products/{id}/promote` action as well could duplicate a purchase.
+- Check [Phase 4 device and staging cases](PHASE4.md) against the deployed server.

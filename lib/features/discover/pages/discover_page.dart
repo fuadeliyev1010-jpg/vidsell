@@ -1,3 +1,5 @@
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
+import 'package:vidsell/features/discover/pages/nearby_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -451,6 +453,16 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 ),
                                 16.height,
                                 _buildSearchBar(),
+                                if (context.read<MarketplaceApi?>() != null)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton.icon(
+                                      onPressed: () =>
+                                          context.goTo(const NearbyPage()),
+                                      icon: const Icon(Icons.near_me_outlined),
+                                      label: Text(context.l10n.nearby),
+                                    ),
+                                  ),
                                 16.height,
                                 _buildBanner(),
                                 16.height,

@@ -5531,6 +5531,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Messages and marketplace updates'**
   String get pushDescription;
+
+  /// No description provided for @blockedUsersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked users'**
+  String get blockedUsersTitle;
+
+  /// No description provided for @blockedUsersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven’t blocked anyone.'**
+  String get blockedUsersEmpty;
+
+  /// No description provided for @confirmUnblock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock this user?'**
+  String get confirmUnblock;
+
+  /// No description provided for @sellerResponseRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Response rate'**
+  String get sellerResponseRate;
+
+  /// No description provided for @submitForReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit for review'**
+  String get submitForReview;
+
+  /// No description provided for @confirmReview.
+  ///
+  /// In en, this message translates to:
+  /// **'This listing will move from active to under review. Continue?'**
+  String get confirmReview;
+
+  /// No description provided for @nearbyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Location unavailable. Check your location settings and try again.'**
+  String get nearbyUnavailable;
+
+  /// No description provided for @promotionRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Free promotions remaining'**
+  String get promotionRemaining;
 }
 
 class _AppLocalizationsDelegate

@@ -1,3 +1,4 @@
+import 'package:vidsell/features/new_listing/repositories/api_promotion_repository.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -31,15 +32,26 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
   late Future<PromotionCatalog> _catalogFuture;
   PromotionType? _selectedService;
   bool _openingPlan = false;
+  Future<Map<String, int>>? quota;
+  void _loadQuota() {
+    final repository = _promotionRepository;
+    if (repository is ApiPromotionRepository) {
+      quota = repository.remainingQuota().catchError(
+        (Object _) => <String, int>{},
+      );
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _promotionRepository = context.read<PromotionRepository>();
     _catalogFuture = _promotionRepository.fetchPackages();
+    _loadQuota();
   }
 
   void _reloadPackages() {
+    _loadQuota();
     setState(() => _catalogFuture = _promotionRepository.fetchPackages());
   }
 
@@ -162,6 +174,21 @@ class _ListingPromotionPageState extends State<ListingPromotionPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildListingPreview(),
+          if (quota != null && selected != null)
+            FutureBuilder<Map<String, int>>(
+              future: quota,
+              builder: (context, snapshot) {
+                final count = snapshot.data?[selected.code];
+                if (count == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    '${context.l10n.promotionRemaining} · ${selected.code} · $count',
+                    style: AppTextStyle.mutedText,
+                  ),
+                );
+              },
+            ),
           if (services.isEmpty) ...[
             20.height,
             Center(

@@ -2989,4 +2989,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushDescription => 'Messages and marketplace updates';
+
+  @override
+  String get blockedUsersTitle => 'Blocked users';
+
+  @override
+  String get blockedUsersEmpty => 'You haven’t blocked anyone.';
+
+  @override
+  String get confirmUnblock => 'Unblock this user?';
+
+  @override
+  String get sellerResponseRate => 'Response rate';
+
+  @override
+  String get submitForReview => 'Submit for review';
+
+  @override
+  String get confirmReview =>
+      'This listing will move from active to under review. Continue?';
+
+  @override
+  String get nearbyUnavailable =>
+      'Location unavailable. Check your location settings and try again.';
+
+  @override
+  String get promotionRemaining => 'Free promotions remaining';
 }

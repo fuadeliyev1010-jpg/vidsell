@@ -1,3 +1,5 @@
+import 'package:vidsell/features/new_listing/widgets/listing_options.dart';
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
@@ -11,8 +13,10 @@ class ListingBasicInfoSection extends StatelessWidget {
     super.key,
     required this.brandController,
     required this.modelController,
+    this.options = const ListingOptions(),
   });
 
+  final ListingOptions options;
   final TextEditingController brandController;
   final TextEditingController modelController;
 
@@ -56,11 +60,13 @@ class ListingBasicInfoSection extends StatelessWidget {
             ),
           ),
         ),
+        TermSuggestions(brandController, options.brands),
         12.height,
         ListingTextField(
           controller: modelController,
           label: context.l10n.productModel,
         ),
+        TermSuggestions(modelController, options.models),
       ],
     );
   }

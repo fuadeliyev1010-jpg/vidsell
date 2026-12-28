@@ -4,7 +4,7 @@ import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
 import 'package:vidsell/models/user/update_profile_request.dart';
 import 'package:vidsell/models/user/user.dart';
 
-class ApiProfileRepository implements ProfileRepository {
+class ApiProfileRepository implements ProfileRepository, EmailRepository {
   ApiProfileRepository(this._client, {SessionStore? sessionStore})
     : _sessionStore = sessionStore;
 
@@ -15,6 +15,20 @@ class ApiProfileRepository implements ProfileRepository {
   Future<User> fetchProfile() async {
     final data = await _client.get('/users/me');
     return _withAuthenticatedUser(_profile(data));
+  }
+
+  @override
+  Future<User> updateEmail(String email) async {
+    final data = await _client.put(
+      '/users/me',
+      data: UpdateProfileRequest(email: email.trim()).toJson(),
+    );
+    final updated = _profile(data);
+    if (updated.id.isEmpty || updated.email.isEmpty) {
+      throw const FormatException('Incomplete profile');
+    }
+    await _saveAuthenticatedProfile(updated);
+    return updated;
   }
 
   @override

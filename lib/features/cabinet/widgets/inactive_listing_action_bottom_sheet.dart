@@ -8,6 +8,7 @@ import 'package:vidsell/l10n/app_localizations_extensions.dart';
 class InactiveListingActionBottomSheet extends StatelessWidget {
   final VoidCallback onStatusChange;
   final VoidCallback onDelete;
+  final VoidCallback? onReview;
   final VoidCallback? onEdit;
   final String? statusActionLabel;
   final IconData statusActionIcon;
@@ -22,6 +23,7 @@ class InactiveListingActionBottomSheet extends StatelessWidget {
     required this.onStatusChange,
     required this.onDelete,
     this.onEdit,
+    this.onReview,
     this.statusActionLabel,
     this.statusActionIcon = Icons.check_circle_outline,
     this.showStatusAction = true,
@@ -55,6 +57,15 @@ class InactiveListingActionBottomSheet extends StatelessWidget {
               ),
             ),
             8.height,
+            if (onReview != null)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onReview!();
+                },
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(context.l10n.submitForReview),
+              ),
             if (onEdit != null)
               TextButton.icon(
                 onPressed: () {

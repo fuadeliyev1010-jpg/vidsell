@@ -992,4 +992,12 @@
   ,"pushRetry": "Notifications could not sync. Tap to retry."
   ,"pushOpen": "Open"
   ,"pushDescription": "Messages and marketplace updates"
+  ,"blockedUsersTitle": "Blocked users"
+  ,"blockedUsersEmpty": "You haven’t blocked anyone."
+  ,"confirmUnblock": "Unblock this user?"
+  ,"sellerResponseRate": "Response rate"
+  ,"submitForReview": "Submit for review"
+  ,"confirmReview": "This listing will move from active to under review. Continue?"
+  ,"nearbyUnavailable": "Location unavailable. Check your location settings and try again."
+  ,"promotionRemaining": "Free promotions remaining"
 }

@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
 import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/features/notifications/push_ui.dart';
 import 'package:vidsell/features/notifications/push_service.dart';
@@ -307,6 +308,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   RepositoryProvider<AppConfig>.value(
                     value: dependencies.config,
                   ),
+                  if (!dependencies.config.useMockBackend)
+                    RepositoryProvider<MarketplaceApi>(
+                      create: (_) => MarketplaceApi(dependencies.apiClient),
+                    ),
                   RepositoryProvider<ApiClient>.value(
                     value: dependencies.apiClient,
                   ),

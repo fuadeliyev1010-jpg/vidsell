@@ -992,4 +992,12 @@
   ,"pushRetry": "Bildirimler eşitlenemedi. Tekrar denemek için dokunun."
   ,"pushOpen": "Aç"
   ,"pushDescription": "Mesajlar ve ilan güncellemeleri"
+  ,"blockedUsersTitle": "Engellenen kullanıcılar"
+  ,"blockedUsersEmpty": "Henüz kimseyi engellemediniz."
+  ,"confirmUnblock": "Bu kullanıcının engeli kaldırılsın mı?"
+  ,"sellerResponseRate": "Yanıt oranı"
+  ,"submitForReview": "İncelemeye gönder"
+  ,"confirmReview": "Aktif ilanınız incelemeye alınacak. Devam etmek istiyor musunuz?"
+  ,"nearbyUnavailable": "Konum alınamadı. Konum ayarlarınızı kontrol edip tekrar deneyin."
+  ,"promotionRemaining": "Kalan ücretsiz tanıtım hakkı"
 }

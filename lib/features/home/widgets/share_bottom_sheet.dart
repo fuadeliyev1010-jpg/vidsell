@@ -24,24 +24,57 @@ Future<void> showShareBottomSheet(
   BuildContext context, {
   required String sellerName,
   required String link,
+  Future<String> Function()? resolve,
 }) {
   return showModalBottomSheet(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (context) => ShareBottomSheet(sellerName: sellerName, link: link),
+    builder: (context) =>
+        ShareBottomSheet(sellerName: sellerName, link: link, resolve: resolve),
   );
 }
 
-class ShareBottomSheet extends StatelessWidget {
+class ShareBottomSheet extends StatefulWidget {
   const ShareBottomSheet({
     super.key,
     required this.sellerName,
     required this.link,
+    this.resolve,
   });
 
   final String sellerName;
   final String link;
+  final Future<String> Function()? resolve;
+  @override
+  State<ShareBottomSheet> createState() => _ShareBottomSheetState();
+}
+
+class _ShareBottomSheetState extends State<ShareBottomSheet> {
+  String get sellerName => widget.sellerName;
+  late String link = widget.link;
+  bool busy = false;
+  Future<void> _run(Future<void> Function(BuildContext) action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      try {
+        link = await widget.resolve?.call() ?? link;
+      } catch (_) {
+        if (link.isEmpty) rethrow;
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      await action(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.localizedApiError(e))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +89,7 @@ class ShareBottomSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (busy) const LinearProgressIndicator(),
             Center(
               child: Container(
                 width: 40.w,
@@ -87,7 +121,7 @@ class ShareBottomSheet extends StatelessWidget {
                       height: 22.h,
                       width: 22.w,
                     ),
-                    onTap: () => _shareGeneric(context),
+                    onTap: () => _run(_shareGeneric),
                   ),
                   24.width,
                   _ShareOption(
@@ -97,7 +131,7 @@ class ShareBottomSheet extends StatelessWidget {
                       height: 22.h,
                       width: 22.w,
                     ),
-                    onTap: () => _copyLink(context),
+                    onTap: () => _run(_copyLink),
                   ),
                   24.width,
                   _ShareOption(
@@ -108,7 +142,7 @@ class ShareBottomSheet extends StatelessWidget {
                       height: 52.h,
                       width: 52.w,
                     ),
-                    onTap: () => _openWhatsApp(context),
+                    onTap: () => _run(_openWhatsApp),
                   ),
                   24.width,
                   _ShareOption(
@@ -119,7 +153,7 @@ class ShareBottomSheet extends StatelessWidget {
                       height: 52.h,
                       width: 52.w,
                     ),
-                    onTap: () => _openTelegram(context),
+                    onTap: () => _run(_openTelegram),
                   ),
                   24.width,
                   _ShareOption(
@@ -130,7 +164,7 @@ class ShareBottomSheet extends StatelessWidget {
                       height: 52.h,
                       width: 52.w,
                     ),
-                    onTap: () => _openInstagram(context),
+                    onTap: () => _run(_openInstagram),
                   ),
                 ],
               ),

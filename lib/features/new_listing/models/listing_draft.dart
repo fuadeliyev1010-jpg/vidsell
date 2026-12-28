@@ -1,7 +1,16 @@
+import 'package:vidsell/models/enums/product_condition.dart';
 import 'package:vidsell/core/utils/currency_formatter.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
 
-enum ListingCondition { newItem, used }
+enum ListingCondition {
+  newItem(ProductCondition.newCondition),
+  used(ProductCondition.used),
+  likeNew(ProductCondition.likeNew),
+  forParts(ProductCondition.forParts);
+
+  const ListingCondition(this.productCondition);
+  final ProductCondition productCondition;
+}
 
 enum DeliveryOption { free, paid, none }
 

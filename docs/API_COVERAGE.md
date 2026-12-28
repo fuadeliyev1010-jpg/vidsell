@@ -7,7 +7,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | Endpoint | Status | Screen |
 |---|---|---|
 | POST `/api/v1/auth/forgot-password` | wired | Forgot password |
-| POST `/api/v1/auth/google` | conditional | Google login wired in API mode |
+| POST `/api/v1/auth/google` | wired | Sign in when Google clients are configured |
 | POST `/api/v1/auth/login` | wired | Login |
 | POST `/api/v1/auth/logout` | wired | Account/logout |
 | POST `/api/v1/auth/refresh` | wired | All authenticated screens after 401 |
@@ -36,29 +36,29 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | PATCH `/api/v1/notifications/{notificationId}/read` | wired | Notifications |
 | GET `/api/v1/products` | wired | Discover/catalog |
 | POST `/api/v1/products` | wired | New listing |
-| GET `/api/v1/products/brands` | mock-only | Discover/listing brand filters |
+| GET `/api/v1/products/brands` | wired | Brand suggestions for new and edited listings |
 | GET `/api/v1/products/categories` | wired | Discover and listing category pickers |
-| GET `/api/v1/products/cities` | wired | City selectors |
-| GET `/api/v1/products/conditions` | mock-only | Listing condition selector (local enum values) |
-| GET `/api/v1/products/map` | mock-only | Discover map (home repository uses `/listings`) |
+| GET `/api/v1/products/cities` | wired | City picker prioritizes recognized API cities and retains all 81 Turkish provinces |
+| GET `/api/v1/products/conditions` | wired | Create and edit condition choices |
+| GET `/api/v1/products/map` | wired | Discover → Nearby map pins |
 | GET `/api/v1/products/me` | wired | My listings |
 | GET `/api/v1/products/me/status-counts` | wired | My listings/status tabs |
-| GET `/api/v1/products/nearby` | mock-only | Nearby products/map |
-| GET `/api/v1/products/popular/brands` | mock-only | Listing brand suggestions |
-| GET `/api/v1/products/popular/models` | mock-only | Listing model suggestions |
+| GET `/api/v1/products/nearby` | wired | Discover → Nearby paginated results |
+| GET `/api/v1/products/popular/brands` | wired | Popular brands first in listing forms |
+| GET `/api/v1/products/popular/models` | wired | Model suggestions in listing forms |
 | GET `/api/v1/products/subcategories` | wired | Discover filters and listing form |
 | DELETE `/api/v1/products/{id}` | mock-only | My listings (repository uses `/me/listings/{id}`) |
 | GET `/api/v1/products/{id}` | mock-only | Product details (repository uses `/listings/{id}`) |
 | PUT `/api/v1/products/{id}` | wired | Cabinet listing editor |
 | POST `/api/v1/products/{id}/activate` | wired | My listings |
 | POST `/api/v1/products/{id}/deactivate` | wired | My listings |
-| POST `/api/v1/products/{id}/promote` | wired | Listing promotion |
-| POST `/api/v1/products/{id}/share` | mock-only | Product details (uses platform share, not API) |
-| POST `/api/v1/products/{id}/submit-review` | mock-only | Product review form (repository uses `/products/{id}/reviews`) |
+| POST `/api/v1/products/{id}/promote` | alternative | Package purchases use the promotion-purchases endpoint |
+| POST `/api/v1/products/{id}/share` | wired | Feed sharing requests a link after an action is chosen |
+| POST `/api/v1/products/{id}/submit-review` | wired | Owner submits an active listing for moderation after confirmation |
 | POST `/api/v1/products/{productId}/report` | wired | Listing report |
 | GET `/api/v1/products/{productId}/reviews` | wired | Product reviews/details |
 | POST `/api/v1/products/{productId}/reviews` | wired | Product review form |
-| GET `/api/v1/promotions/availability` | wired | Listing promotion |
+| GET `/api/v1/promotions/availability` | wired | Free quota by service when promotions are enabled |
 | GET `/api/v1/search` | wired | Search |
 | GET `/api/v1/search/autocomplete` | wired | Search suggestions |
 | DELETE `/api/v1/search/history` | wired | Clear recent searches |
@@ -81,8 +81,8 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | DELETE `/api/v1/storefronts/{sellerId}/follow` | wired | Store profile unfollow action |
 | POST `/api/v1/storefronts/{sellerId}/follow` | wired | Store profile follow action |
 | GET `/api/v1/storefronts/{sellerId}/products` | wired | Public storefront products |
-| GET `/api/v1/storefronts/{sellerId}/response-rate` | mock-only | Public storefront response rate |
-| GET `/api/v1/users/blocked` | no UI | No dedicated screen |
+| GET `/api/v1/storefronts/{sellerId}/response-rate` | wired | Store profile response rate |
+| GET `/api/v1/users/blocked` | wired | Settings → Blocked users |
 | GET `/api/v1/users/me` | wired | Profile |
 | PUT `/api/v1/users/me` | wired | Edit profile |
 | DELETE `/api/v1/users/{blockedId}/block` | wired | Unblock user action |
@@ -112,4 +112,4 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 
 - The API has no per-account list of uploaded videos. My Videos uses the current account’s on-device upload records. Owned videos in the feed also expose tag management and deletion.
 - No delete-single-message or clear-chat endpoint exists; those actions remain disabled.
-- GET `/products/subcategories` returns a flat list with no category relation; client grouping remains a hard-coded map pending a backend category filter or `{value, category}` response.
+- Category options use the newer live contract. The flat list and local grouping are a fallback for servers returning 404 or 405.

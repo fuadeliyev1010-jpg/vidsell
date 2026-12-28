@@ -2,7 +2,7 @@ import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
 import 'package:vidsell/models/user/user.dart';
 
-class MockProfileRepository implements ProfileRepository {
+class MockProfileRepository implements ProfileRepository, EmailRepository {
   MockProfileRepository({SessionStore? sessionStore})
     : _sessionStore = sessionStore;
 
@@ -39,6 +39,22 @@ class MockProfileRepository implements ProfileRepository {
       emailVerified: user.emailVerified,
     );
     return profile;
+  }
+
+  @override
+  Future<User> updateEmail(String email) async {
+    final current = await fetchProfile();
+    _profile = current.copyWith(email: email.trim(), emailVerified: false);
+    final store = _sessionStore;
+    if (store != null) {
+      await store.mutate(() async {
+        final session = await store.read();
+        if (session?.user.id == current.id) {
+          await store.write(session!.copyWith(user: _profile));
+        }
+      });
+    }
+    return _profile;
   }
 
   @override

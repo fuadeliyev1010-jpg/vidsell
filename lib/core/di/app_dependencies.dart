@@ -167,7 +167,7 @@ class AppDependencies {
 
     cityRepository = this.config.useMockBackend
         ? MockCityRepository()
-        : const TurkishCityRepository();
+        : ApiCityRepository(apiClient);
 
     subcategoryRepository = this.config.useMockBackend
         ? MockSubcategoryRepository()

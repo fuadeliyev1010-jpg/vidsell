@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,9 @@ class _StorePageState extends State<StorePage> {
   bool _isLoadingProfile = true;
   bool _isLoadingListings = true;
   bool _isBlocked = false;
+  late final Future<int?>? _responseRate = context
+      .read<MarketplaceApi?>()
+      ?.responseRate(widget.sellerId!);
   bool _hoursExpanded = false;
   Object? _profileError;
   Object? _listingsError;
@@ -341,6 +345,22 @@ class _StorePageState extends State<StorePage> {
                             16.height,
                             _buildActionButtons(isOwnProfile: isOwnProfile),
                           ],
+                          if (_profileMode == SellerProfileMode.store &&
+                              widget.sellerId?.isNotEmpty == true)
+                            FutureBuilder<int?>(
+                              future: _responseRate,
+                              builder: (context, snapshot) => snapshot.hasData
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(top: 12),
+                                      child: Text(
+                                        '${context.l10n.sellerResponseRate} · ${snapshot.data}%',
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                           if (_hasStats) ...[16.height, _buildStatsRow()],
                           if (_profileMode == SellerProfileMode.store) ...[
                             if (_hasInfoRows) ...[

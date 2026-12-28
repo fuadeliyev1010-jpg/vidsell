@@ -1,3 +1,4 @@
+import 'package:vidsell/features/cabinet/pages/blocked_users_page.dart';
 import 'package:vidsell/features/notifications/push_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -48,6 +49,22 @@ class SettingsPage extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const PushPreference(),
+                        ListTile(
+                          leading: const Icon(
+                            Icons.block,
+                            color: Colors.white70,
+                          ),
+                          title: Text(
+                            context.l10n.blockedUsersTitle,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: Colors.white70,
+                          ),
+                          onTap: () => context.goTo(const BlockedUsersPage()),
+                        ),
+                        _buildDivider(),
                         _buildSettingsTile(
                           iconPath: 'assets/icons/6.svg',
                           title: context.l10n.support,

@@ -2968,4 +2968,30 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get pushDescription => 'Mesajlar ve ilan güncellemeleri';
+
+  @override
+  String get blockedUsersTitle => 'Engellenen kullanıcılar';
+
+  @override
+  String get blockedUsersEmpty => 'Henüz kimseyi engellemediniz.';
+
+  @override
+  String get confirmUnblock => 'Bu kullanıcının engeli kaldırılsın mı?';
+
+  @override
+  String get sellerResponseRate => 'Yanıt oranı';
+
+  @override
+  String get submitForReview => 'İncelemeye gönder';
+
+  @override
+  String get confirmReview =>
+      'Aktif ilanınız incelemeye alınacak. Devam etmek istiyor musunuz?';
+
+  @override
+  String get nearbyUnavailable =>
+      'Konum alınamadı. Konum ayarlarınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get promotionRemaining => 'Kalan ücretsiz tanıtım hakkı';
 }

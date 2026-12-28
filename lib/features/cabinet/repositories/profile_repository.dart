@@ -11,3 +11,7 @@ abstract interface class ProfileRepository {
     bool removeAvatar = false,
   });
 }
+
+abstract interface class EmailRepository {
+  Future<User> updateEmail(String email);
+}

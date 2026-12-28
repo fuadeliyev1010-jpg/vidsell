@@ -8,7 +8,6 @@ import 'package:vidsell/features/new_listing/repositories/api_video_repository.d
 import 'package:vidsell/features/new_listing/repositories/video_library.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/models/enums/product_category.dart';
-import 'package:vidsell/models/enums/product_condition.dart';
 import 'package:vidsell/models/enums/product_subcategory.dart';
 import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/product/product_request.dart';
@@ -65,7 +64,7 @@ class ApiListingRepository implements ListingRepository {
           ? null
           : ProductSubcategory.fromCode(draft.subcategoryId),
       city: draft.city,
-      condition: _condition(draft.condition),
+      condition: draft.condition.productCondition,
       brand: draft.brand.isEmpty ? null : draft.brand,
       modelName: draft.model.isEmpty ? null : draft.model,
       imageUrls: await uploadImages(
@@ -160,12 +159,6 @@ class ApiListingRepository implements ListingRepository {
     }
     return category;
   }
-
-  ProductCondition _condition(ListingCondition condition) =>
-      switch (condition) {
-        ListingCondition.newItem => ProductCondition.newCondition,
-        ListingCondition.used => ProductCondition.used,
-      };
 
   bool _isRemoteUrl(String value) =>
       value.startsWith('http://') || value.startsWith('https://');

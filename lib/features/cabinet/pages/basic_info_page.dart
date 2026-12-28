@@ -60,6 +60,13 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
     _aboutController.addListener(_onFieldChanged);
   }
 
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _aboutController.dispose();
+    super.dispose();
+  }
+
   void _onFieldChanged() {
     setState(() {
       _remainingChars = _maxAboutLength - _aboutController.text.length;
@@ -108,16 +115,17 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
     setState(() => _isUploading = true);
     try {
       String? avatarUrl;
-      if (_avatarFile != null &&
-          !context.read<AppConfig>().useMockBackend) {
+      if (_avatarFile != null && !context.read<AppConfig>().useMockBackend) {
         try {
           avatarUrl = await context.read<ImageUploadRepository>().uploadImage(
             _avatarFile!,
             onProgress: (sent, total) {
               if (!mounted || total <= 0) return;
               setState(
-                () => _uploadPercent =
-                    (sent * 100 / total).round().clamp(0, 100).toInt(),
+                () => _uploadPercent = (sent * 100 / total)
+                    .round()
+                    .clamp(0, 100)
+                    .toInt(),
               );
             },
           );
@@ -146,7 +154,9 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(context.l10n.profileUpdateFailed(context.l10n.genericError)),
+            content: Text(
+              context.l10n.profileUpdateFailed(context.l10n.genericError),
+            ),
           ),
         );
       }
@@ -343,18 +353,20 @@ class _BasicInfoPageState extends State<BasicInfoPage> {
                     24.height,
                     _buildNameField(),
                     16.height,
-                    _buildAboutField(),
-                    8.height,
-                    Padding(
-                      padding: EdgeInsets.only(left: 4.w),
-                      child: Text(
-                        context.l10n.aboutYou,
-                        style: TextStyle(
-                          color: Colors.grey.shade500,
-                          fontSize: 12.sp,
+                    if (context.read<AppConfig?>()?.useMockBackend ?? true) ...[
+                      _buildAboutField(),
+                      8.height,
+                      Padding(
+                        padding: EdgeInsets.only(left: 4.w),
+                        child: Text(
+                          context.l10n.aboutYou,
+                          style: TextStyle(
+                            color: Colors.grey.shade500,
+                            fontSize: 12.sp,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

@@ -1,7 +1,6 @@
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/models/enums/product_category.dart';
-import 'package:vidsell/models/enums/product_condition.dart';
 import 'package:vidsell/models/enums/product_subcategory.dart';
 import 'package:vidsell/models/enums/product_status.dart';
 import 'package:vidsell/models/store/store_phone_number.dart';
@@ -67,7 +66,7 @@ class MockListingRepository implements ListingRepository {
       sellerPhone: _phoneNumber(draft.phone),
       brand: draft.brand,
       model: draft.model,
-      condition: ProductCondition.fromCode(draft.condition.name.toUpperCase()),
+      condition: draft.condition.productCondition,
       deliveryLabel: draft.delivery?.name ?? '',
       imageUrls: imageUrls,
       shareUrl: 'https://vidsell.az/listing/$id',

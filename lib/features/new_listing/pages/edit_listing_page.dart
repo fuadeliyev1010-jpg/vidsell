@@ -1,3 +1,4 @@
+import 'package:vidsell/features/new_listing/widgets/listing_options.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/core/constants/app_color.dart';
@@ -25,7 +26,17 @@ class EditListingPage extends StatefulWidget {
   State<EditListingPage> createState() => _EditListingPageState();
 }
 
-class _EditListingPageState extends State<EditListingPage> {
+class _EditListingPageState extends State<EditListingPage>
+    with ListingOptionsState<EditListingPage> {
+  late final brand = TextEditingController(text: p.brand);
+  late final model = TextEditingController(text: p.model);
+  @override
+  void dispose() {
+    brand.dispose();
+    model.dispose();
+    super.dispose();
+  }
+
   final form = GlobalKey<FormState>();
   late final p = widget.product;
   late final photos = [...p.imageUrls];
@@ -78,7 +89,12 @@ class _EditListingPageState extends State<EditListingPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
-        initialValue: fields[key],
+        controller: key == 'brand'
+            ? brand
+            : key == 'model'
+            ? model
+            : null,
+        initialValue: key == 'brand' || key == 'model' ? null : fields[key],
         maxLines: key == 'description' ? 4 : 1,
         maxLength: limit,
         keyboardType: price
@@ -147,7 +163,7 @@ class _EditListingPageState extends State<EditListingPage> {
                       dropdownColor: AppColor.bgSurfaceColor,
                       style: const TextStyle(color: Colors.white),
                       items: [
-                        for (final c in ProductCondition.values)
+                        for (final c in {...options.conditions, ?condition})
                           if (c != ProductCondition.unknown)
                             DropdownMenuItem(
                               value: c,
@@ -158,7 +174,9 @@ class _EditListingPageState extends State<EditListingPage> {
                     ),
                     const SizedBox(height: 14),
                     field('brand', l.productBrand, 100),
+                    TermSuggestions(brand, options.brands),
                     field('model', l.productModel, 100),
+                    TermSuggestions(model, options.models),
                     field('color', l.productColor, 50),
                     field('storage', l.productMemory, 50),
                     ListingPhotos(

@@ -1,3 +1,4 @@
+import 'package:vidsell/features/home/page/store_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
@@ -48,17 +49,35 @@ class _EditProfilePageState extends State<EditProfilePage> {
               return Center(
                 child: Padding(
                   padding: EdgeInsets.all(24.w),
-                  child: Text(
-                    snapshot.error.toString(),
-                    style: AppTextStyle.primaryText.copyWith(
-                      color: Colors.white,
-                    ),
-                    textAlign: TextAlign.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.l10n.localizedApiError(snapshot.error!),
+                        style: AppTextStyle.primaryText.copyWith(
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      TextButton(
+                        onPressed: () => setState(
+                          () => _profileFuture = _profileRepository
+                              .fetchProfile(),
+                        ),
+                        child: Text(context.l10n.retry),
+                      ),
+                    ],
                   ),
                 ),
               );
             }
-            final profile = snapshot.data;
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final profile = snapshot.data!;
+            if (_saving) {
+              return const Center(child: CircularProgressIndicator());
+            }
             return SingleChildScrollView(
               padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
               child: Column(
@@ -67,7 +86,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   16.height,
                   _buildAccountSettingsCard(context, profile),
                   16.height,
-                  _buildProfileViewsCard(context),
+                  _buildProfileViewsCard(context, profile),
                   16.height,
                   _buildProfileManagementCard(context),
                   24.height,
@@ -80,7 +99,62 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
   }
 
-  Widget _buildAccountSettingsCard(BuildContext context, User? profile) {
+  Future<void> _editEmail(User user) async {
+    final repository = _profileRepository;
+    if (repository is! EmailRepository) return;
+    final form = GlobalKey<FormState>();
+    var input = user.email;
+    final l = context.l10n;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.email),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: input,
+            maxLength: 255,
+            keyboardType: TextInputType.emailAddress,
+            onChanged: (v) => input = v.trim(),
+            validator: (v) =>
+                RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(input)
+                ? null
+                : l.invalidEmailAddress,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(ctx, input);
+            },
+            child: Text(l.save),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || value == null || value == user.email) return;
+    setState(() => _saving = true);
+    try {
+      final updated = await (repository as EmailRepository).updateEmail(value);
+      if (mounted) _profileFuture = Future.value(updated);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l.localizedApiError(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  bool _saving = false;
+
+  Widget _buildAccountSettingsCard(BuildContext context, User profile) {
     return Container(
       decoration: BoxDecoration(
         color: AppColor.cardBackground,
@@ -88,45 +162,36 @@ class _EditProfilePageState extends State<EditProfilePage> {
       ),
       child: Column(
         children: [
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/ic_baseline_messages.svg',
-            title: context.l10n.email,
-            subtitle: profile?.email.isNotEmpty == true
-                ? profile!.email
-                : context.l10n.profileEmailMissing,
-            trailing: const Icon(
-              Icons.chevron_right_rounded,
-              color: Colors.white70,
+          if (_profileRepository is EmailRepository)
+            _buildSettingRow(
+              iconPath: 'assets/icons/ic_baseline_messages.svg',
+              title: context.l10n.email,
+              subtitle: profile.email.isNotEmpty
+                  ? profile.email
+                  : context.l10n.profileEmailMissing,
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white70,
+              ),
+              onTap: () => _editEmail(profile),
             ),
-            onTap: () {},
-          ),
           _buildDivider(),
           _buildSettingRow(
             iconPath: 'assets/icons/phone_icon.svg',
             title: context.l10n.phone,
-            subtitle: profile?.phone,
-            badge: Container(
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
-              decoration: BoxDecoration(
-                color: AppColor.successBackground,
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: AppColor.successLight, width: 1.2),
-              ),
-              child: Text(
-                context.l10n.listingVerified,
-                style: TextStyle(
-                  color: AppColor.successLight,
-                  fontSize: 11.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+            subtitle: profile.fullPhone,
             trailing: const Icon(
               Icons.chevron_right_rounded,
               color: Colors.white70,
             ),
-            onTap: () => context.goTo(const ChangePhonePage()),
+            onTap: () async {
+              await context.goTo(const ChangePhonePage());
+              if (mounted) {
+                setState(
+                  () => _profileFuture = _profileRepository.fetchProfile(),
+                );
+              }
+            },
           ),
           _buildDivider(),
           _buildSettingRow(
@@ -143,10 +208,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
   }
 
-  Widget _buildBasicInfoRow(BuildContext context, User? profile) {
+  Widget _buildBasicInfoRow(BuildContext context, User profile) {
     return InkWell(
       onTap: () async {
-        final currentProfile = await _profileRepository.fetchProfile();
+        final currentProfile = profile;
         if (!context.mounted) return;
         final updatedProfile = await context.goTo<User>(
           BasicInfoPage(
@@ -164,7 +229,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
       },
       child: Container(
-        height: 68.h,
+        constraints: BoxConstraints(minHeight: 68.h),
         width: double.infinity,
         decoration: BoxDecoration(
           color: AppColor.cardBackground,
@@ -189,8 +254,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    profile?.name.isNotEmpty == true
-                        ? profile!.name
+                    profile.name.isNotEmpty
+                        ? profile.name
                         : context.l10n.userProfile,
                     style: AppTextStyle.primaryText.copyWith(
                       color: Colors.white,
@@ -216,7 +281,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
   }
 
-  Widget _buildProfileViewsCard(BuildContext context) {
+  Widget _buildProfileViewsCard(BuildContext context, User profile) {
     return Container(
       decoration: BoxDecoration(
         color: AppColor.cardBackground,
@@ -226,13 +291,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
         children: [
           _buildSettingRow(
             iconPath: 'assets/icons/solar_eye-linear.svg',
-            title: context.l10n.profileViews,
+            title: context.l10n.userProfile,
             subtitle: context.l10n.howOthersSeeProfile,
             trailing: const Icon(
               Icons.chevron_right_rounded,
               color: Colors.white70,
             ),
-            onTap: () => showDeleteAccountDialog(context),
+            onTap: () => context.goTo(
+              StorePage(
+                storeName: profile.name,
+                sellerFullName: profile.name,
+                sellerId: profile.id,
+                sellerAvatar: profile.avatarUrl,
+              ),
+            ),
           ),
         ],
       ),
@@ -247,85 +319,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       ),
       child: Column(
         children: [
-          _buildSettingRow(
-            iconPath: 'assets/icons/mynaui_globe.svg',
-            title: context.l10n.personalLink,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/solar_link-bold.svg',
-            title: context.l10n.socialLinks,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/phone_icon.svg',
-            title: context.l10n.additionalPhone,
-            subtitle: context.l10n.contactDetails,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/time_icon.svg',
-            title: context.l10n.workHours,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/solar_camera-linear.svg',
-            title: context.l10n.photoGallery,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/proicons_photo.svg',
-            title: context.l10n.banner,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
-          _buildSettingRow(
-            iconPath: 'assets/icons/mynaui_message-dots.svg',
-            title: context.l10n.welcomeMessages,
-            subtitle: context.l10n.greetNewCustomers,
-            trailing: const Icon(
-              Icons.lock_outline_rounded,
-              color: Colors.white70,
-              size: 18,
-            ),
-            onTap: () {},
-          ),
-          _buildDivider(),
           _buildSettingRow(
             iconPath: 'assets/icons/delete_icon.svg',
             title: context.l10n.accountDelete,
@@ -345,7 +338,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     required String iconPath,
     required String title,
     String? subtitle,
-    Widget? badge,
     required Widget trailing,
     Color titleColor = Colors.white,
     required VoidCallback onTap,
@@ -384,7 +376,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 ],
               ),
             ),
-            if (badge != null) ...[badge, 8.width],
             trailing,
           ],
         ),

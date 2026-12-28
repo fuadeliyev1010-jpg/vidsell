@@ -1,3 +1,5 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:vidsell/features/discover/repositories/city_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:vidsell/core/constants/app_color.dart';
@@ -14,12 +16,16 @@ Future<City?> showTurkeyCityPicker(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: AppColor.primaryColor,
-    builder: (_) => _TurkeyCityPickerSheet(selectedCity: selectedCity),
+    builder: (_) => _TurkeyCityPickerSheet(
+      selectedCity: selectedCity,
+      repository: context.read<CityRepository?>(),
+    ),
   );
 }
 
 class _TurkeyCityPickerSheet extends StatefulWidget {
-  const _TurkeyCityPickerSheet({this.selectedCity});
+  const _TurkeyCityPickerSheet({this.selectedCity, this.repository});
+  final CityRepository? repository;
 
   final String? selectedCity;
 
@@ -30,10 +36,21 @@ class _TurkeyCityPickerSheet extends StatefulWidget {
 class _TurkeyCityPickerSheetState extends State<_TurkeyCityPickerSheet> {
   final _searchController = TextEditingController();
 
+  List<String> names = turkeyCities;
+  @override
+  void initState() {
+    super.initState();
+    widget.repository?.fetchCities().then((cities) {
+      if (mounted && cities.isNotEmpty && _searchController.text.isEmpty) {
+        setState(() => names = cities.map((c) => c.name).toList());
+      }
+    }, onError: (Object _) {});
+  }
+
   List<String> get _visibleCities {
     final query = normalizeTurkishCity(_searchController.text);
-    if (query.isEmpty) return turkeyCities;
-    return turkeyCities
+    if (query.isEmpty) return names;
+    return names
         .where((city) => normalizeTurkishCity(city).contains(query))
         .toList(growable: false);
   }

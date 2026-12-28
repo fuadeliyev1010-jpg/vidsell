@@ -1,3 +1,7 @@
+import 'package:vidsell/features/new_listing/widgets/listing_options.dart';
+import 'package:vidsell/models/enums/product_condition.dart';
+import 'package:vidsell/features/new_listing/pages/edit_listing_page.dart'
+    show conditionName;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -49,7 +53,8 @@ class NewListingFormPage extends StatefulWidget {
   State<NewListingFormPage> createState() => _NewListingFormPageState();
 }
 
-class _NewListingFormPageState extends State<NewListingFormPage> {
+class _NewListingFormPageState extends State<NewListingFormPage>
+    with ListingOptionsState<NewListingFormPage> {
   late final ListingRepository _listingRepository;
   late final CityRepository _cityRepository;
   late final bool _isMockBackend;
@@ -63,6 +68,9 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
 
+  ListingCondition _draftCondition(ProductCondition c) => ListingCondition
+      .values
+      .firstWhere((value) => value.productCondition == c);
   ListingCondition? _condition;
   DeliveryOption? _delivery;
   ContactMethod _contactMethod = ContactMethod.callsAndMessages;
@@ -199,6 +207,7 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
                     if (_showsBrandAndModel)
                       ListingBasicInfoSection(
                         brandController: _brandController,
+                        options: options,
                         modelController: _modelController,
                       ),
                     12.height,
@@ -215,18 +224,13 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
                     _buildCityField(),
                     24.height,
                     ListingSectionHeader(context.l10n.listingCondition),
-                    ListingRadioRow(
-                      label: context.l10n.newCondition,
-                      selected: _condition == ListingCondition.newItem,
-                      onTap: () =>
-                          setState(() => _condition = ListingCondition.newItem),
-                    ),
-                    ListingRadioRow(
-                      label: context.l10n.usedCondition,
-                      selected: _condition == ListingCondition.used,
-                      onTap: () =>
-                          setState(() => _condition = ListingCondition.used),
-                    ),
+                    for (final value in options.conditions)
+                      ListingRadioRow(
+                        label: conditionName(context, value),
+                        selected: _condition == _draftCondition(value),
+                        onTap: () =>
+                            setState(() => _condition = _draftCondition(value)),
+                      ),
                     if (_isMockBackend) ...[
                       24.height,
                       ListingSectionHeader(context.l10n.listingDelivery),
@@ -645,6 +649,8 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
 
   Future<City?> _resolveCity(String input, AppLocalizations l10n) async {
     final normalizedInput = _normalizeCityName(input);
+    final local = TurkishCityCatalog.find(input);
+    if (local != null) return local;
     final cities = await _cityRepository.fetchCities();
     for (final city in cities) {
       if (_normalizeCityName(city.name) == normalizedInput ||

@@ -80,10 +80,13 @@ void main() {
         'ACCESSORIES',
       ]);
       expect(adapter.requests.map((request) => request.path), [
+        '/products/subcategory-options',
         '/products/subcategories',
         '/i18n/enums',
       ]);
-      expect(adapter.requests.first.queryParameters, isEmpty);
+      expect(adapter.requests.first.queryParameters, {
+        'category': 'ELECTRONICS',
+      });
       expect(
         adapter.requests.every(
           (request) => request.headers['X-App-Language'] == 'tr',
@@ -104,6 +107,9 @@ class _SubcategoryAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (options.path == '/products/subcategory-options') {
+      return ResponseBody.fromString('{}', 404);
+    }
     final body = switch (options.path) {
       '/products/categories' => ['ELECTRONICS', 'TRANSPORT'],
       '/products/cities' => ['Baku', 'Ganja'],

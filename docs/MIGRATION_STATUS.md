@@ -32,12 +32,12 @@ Use `--dart-define=BACKEND_MODE=mock` to select mock mode. Do not put credential
 
 | Area | Finding |
 |---|---|
-| `ProductSubcategory` category mapping | All 24 codes are verified, but neither `enums.json` nor OpenAPI defines their category associations. OpenAPI's subcategory operation declares no category query parameter; the available backend endpoint returned all codes for every category query. The mapping remains unresolved. |
+| Category mapping | The app uses `/products/subcategory-options` in the live snapshot. Older servers still use inferred groupings. |
 | Store edit during application | The refreshed spec documents `PUT /storefronts/me`, but does not state whether it is accepted while the store status is `APPLICATION`; verify against the live API. |
 | Store title (ünvan) | No backend field exists; this field remains local-only. |
-| Account changes | No change-password or change-phone operation exists. |
+| Account changes | Password and phone actions are wired. Verify email changes and account linking on staging. Biography editing is mock-only. |
 | Messaging | No delete-single-message or clear-chat endpoint exists; those actions remain disabled. |
-| Store discovery | No public storefront-directory endpoint exists; the API-mode Stores screen remains unavailable. |
+| Store discovery | The API-mode store directory is available in Discover. Verify the response rate on an active store with messages. |
 | Individual seller phone | No seller phone is exposed for individual sellers. |
 
 ## Contract notes
@@ -57,11 +57,11 @@ Use `--dart-define=BACKEND_MODE=mock` to select mock mode. Do not put credential
 
 ## Questions for the backend developer
 
-1. Can the backend publish the authoritative category association for each `ProductSubcategory` code?
+1. Does staging support the category-specific options in the latest snapshot?
 2. Is `PUT /storefronts/me` accepted while the store status is `APPLICATION`?
 3. Can the backend add a store title (ünvan) field?
-4. Are change-password and change-phone operations planned?
-5. Can the backend add a public storefront-directory endpoint?
+4. Verify password and phone changes on staging.
+5. Verify pagination on the public storefront directory.
 6. Will seller phone become available for individual sellers through a consent-aware response or endpoint?
 7. Can the backend add delete-single-message or clear-chat support?
 

@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/repositories/marketplace_api.dart';
 import 'package:vidsell/features/new_listing/pages/my_videos_page.dart';
 import 'package:vidsell/features/new_listing/repositories/video_library.dart';
 import 'package:vidsell/features/new_listing/pages/edit_listing_page.dart';
@@ -249,6 +250,9 @@ class _CabinetPageState extends State<CabinetPage>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => InactiveListingActionBottomSheet(
+        onReview: isActive && context.read<MarketplaceApi?>() != null
+            ? () => _review(listing.id)
+            : null,
         onEdit:
             listing.status == ProductStatus.sold ||
                 listing.status == ProductStatus.deleted ||
@@ -274,6 +278,47 @@ class _CabinetPageState extends State<CabinetPage>
       ),
     );
     if (mounted) setState(() => _selectedListingId = null);
+  }
+
+  final _reviewing = <String>{};
+  Future<void> _review(String id) async {
+    if (!_reviewing.add(id)) return;
+    final l = context.l10n;
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l.submitForReview),
+          content: Text(l.confirmReview),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.confirm),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      await context.read<MarketplaceApi>().submitForReview(id);
+      if (!mounted) return;
+      ListingRefreshNotifier.instance.refresh();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l.listingModeration)));
+      await Future.wait([_loadMyListings(), _loadStatusCounts()]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l.localizedApiError(e))));
+      }
+    } finally {
+      _reviewing.remove(id);
+    }
   }
 
   Future<void> _editListing(Product listing) async {

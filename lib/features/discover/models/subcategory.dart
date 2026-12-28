@@ -21,15 +21,7 @@ class Subcategory {
     if (response is! List) {
       throw StateError('Invalid product subcategories response.');
     }
-    final categoryCode = switch (categoryId.toLowerCase()) {
-      'electronics' => 'ELECTRONICS',
-      'vehicles' || 'transport' => 'TRANSPORT',
-      'real-estate' => 'REAL_ESTATE',
-      'home-appliances' => 'HOME_APPLIANCES',
-      'special-occasion-clothing' => 'SPECIAL_OCCASION',
-      'cosmetics' => 'COSMETICS',
-      _ => categoryId.toUpperCase(),
-    };
+    final categoryCode = categoryCodeFor(categoryId);
     final allowedValues = subcategoryCategoryMap[categoryCode] ?? const [];
     final labels = _labels(enumResponse);
     final seenValues = <String>{};
@@ -57,6 +49,17 @@ class Subcategory {
     }
     return List.unmodifiable(subcategories);
   }
+
+  static String categoryCodeFor(String categoryId) =>
+      switch (categoryId.toLowerCase()) {
+        'electronics' => 'ELECTRONICS',
+        'vehicles' || 'transport' => 'TRANSPORT',
+        'real-estate' => 'REAL_ESTATE',
+        'home-appliances' => 'HOME_APPLIANCES',
+        'special-occasion-clothing' => 'SPECIAL_OCCASION',
+        'cosmetics' => 'COSMETICS',
+        _ => categoryId.toUpperCase(),
+      };
 
   static Map<String, String> _labels(dynamic response) {
     if (response is! Map) {

@@ -27,6 +27,38 @@ class ApiSubcategoryRepository implements SubcategoryRepository {
 
   @override
   Future<List<Subcategory>> fetchForCategory(String categoryId) async {
+    final category = Subcategory.categoryCodeFor(categoryId);
+    try {
+      final data = await _client.get(
+        '/products/subcategory-options',
+        queryParameters: {'category': category},
+      );
+      if (data is! List) {
+        throw const FormatException('Invalid category options');
+      }
+      final seen = <String>{};
+      final options = <Subcategory>[];
+      for (final item in data.whereType<Map>()) {
+        final code = item['code'], label = item['label'];
+        if (item['categoryCode'] != category ||
+            code is! String ||
+            code.trim().isEmpty ||
+            !seen.add(code)) {
+          continue;
+        }
+        options.add(
+          Subcategory(
+            id: code,
+            label: label is String && label.trim().isNotEmpty ? label : code,
+            categoryId: categoryId,
+          ),
+        );
+      }
+      return options;
+    } on ApiException catch (e) {
+      if (e.statusCode != 404 && e.statusCode != 405) rethrow;
+    }
+    // Compatibility with older deployments without category-specific options.
     dynamic subcategoryData;
     dynamic enumData;
     var loadingSubcategories = true;
