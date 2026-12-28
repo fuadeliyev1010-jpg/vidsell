@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import 'package:vidsell/features/auth/social_identity.dart';
 import 'package:vidsell/core/constants/app_color.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/constants/back_appbar.dart';
@@ -180,6 +183,14 @@ class _LoginPageState extends State<LoginPage> {
     // Real keyboard height for this frame.
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final apiMode = !context.read<AppConfig>().useMockBackend;
+    final bloc = context.read<AuthBloc>();
+    final busy = context.select<AuthBloc, bool>(
+      (b) => b.state.operation == AuthOperation.authenticating,
+    );
+    void social(SocialProvider provider) {
+      FocusScope.of(context).unfocus();
+      bloc.add(SocialLoginRequested(provider));
+    }
 
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
@@ -205,148 +216,191 @@ class _LoginPageState extends State<LoginPage> {
         backgroundColor: AppColor.primaryColor,
         resizeToAvoidBottomInset: true,
         appBar: BackAppbar(onPressed: () {}).appbar,
-        body: SafeArea(
-          top: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                padding: EdgeInsets.only(
-                  left: 15.w,
-                  right: 15.w,
-                  bottom: bottomInset > 0 ? bottomInset + 16.h : 0,
-                ),
-                physics: const ClampingScrollPhysics(),
-                child: IntrinsicHeight(
-                  child: AnimatedSize(
-                    duration: _duration,
-                    curve: _curve,
-                    alignment: Alignment.topCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedContainer(
-                          duration: _duration,
-                          curve: _curve,
-                          height: _isFocused
-                              ? _logoHeightFocused.h
-                              : _logoHeightNormal.h,
-                          child: Image.asset(
-                            'assets/images/Vidsell_logoo.png',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        _isFocused ? 24.height : 48.height,
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: _isFocused ? 60.w : 20.w,
-                          ),
-                          child: Text(
-                            context.l10n.loginOrRegister,
-                            style: AppTextStyle.primaryText.copyWith(
-                              fontWeight: FontWeight.w500,
-                              fontSize: _isFocused ? 16.sp : 24.sp,
+        body: AbsorbPointer(
+          absorbing: busy,
+          child: SafeArea(
+            top: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    left: 15.w,
+                    right: 15.w,
+                    bottom: bottomInset > 0 ? bottomInset + 16.h : 0,
+                  ),
+                  physics: const ClampingScrollPhysics(),
+                  child: IntrinsicHeight(
+                    child: AnimatedSize(
+                      duration: _duration,
+                      curve: _curve,
+                      alignment: Alignment.topCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: _duration,
+                            curve: _curve,
+                            height: _isFocused
+                                ? _logoHeightFocused.h
+                                : _logoHeightNormal.h,
+                            child: Image.asset(
+                              'assets/images/Vidsell_logoo.png',
+                              fit: BoxFit.cover,
                             ),
-                            textAlign: TextAlign.center,
-                            softWrap: true,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-
-                        AnimatedContainer(
-                          duration: _duration,
-                          curve: _curve,
-                          height: _isFocused
-                              ? _fieldGapFocused.h
-                              : _fieldGapNormal.h,
-                        ),
-
-                        SizedBox(
-                          height: 64.h,
-                          child: SpecialTextField(
-                            hintText: apiMode
-                                ? context.l10n.phone
-                                : context.l10n.phoneOrEmail,
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            hasError: _hasError,
+                          _isFocused ? 24.height : 48.height,
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: _isFocused ? 60.w : 20.w,
+                            ),
+                            child: Text(
+                              context.l10n.loginOrRegister,
+                              style: AppTextStyle.primaryText.copyWith(
+                                fontWeight: FontWeight.w500,
+                                fontSize: _isFocused ? 16.sp : 24.sp,
+                              ),
+                              textAlign: TextAlign.center,
+                              softWrap: true,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
 
-                        if (apiMode && !_isRegistrationMode) ...[
-                          12.height,
+                          AnimatedContainer(
+                            duration: _duration,
+                            curve: _curve,
+                            height: _isFocused
+                                ? _fieldGapFocused.h
+                                : _fieldGapNormal.h,
+                          ),
+
                           SizedBox(
                             height: 64.h,
                             child: SpecialTextField(
-                              hintText: context.l10n.password,
-                              controller: _passwordController,
-                              obscureText: true,
-                              showObscureToggle: true,
-                              hasError: _passwordErrorText != null,
+                              hintText: apiMode
+                                  ? context.l10n.phone
+                                  : context.l10n.phoneOrEmail,
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              hasError: _hasError,
                             ),
                           ),
-                          if (_passwordErrorText != null)
+
+                          if (apiMode && !_isRegistrationMode) ...[
+                            12.height,
+                            SizedBox(
+                              height: 64.h,
+                              child: SpecialTextField(
+                                hintText: context.l10n.password,
+                                controller: _passwordController,
+                                obscureText: true,
+                                showObscureToggle: true,
+                                hasError: _passwordErrorText != null,
+                              ),
+                            ),
+                            if (_passwordErrorText != null)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _passwordErrorText!,
+                                  style: AppTextStyle.primaryText.copyWith(
+                                    color: Colors.red,
+                                    fontSize: 12.sp,
+                                  ),
+                                ),
+                              ),
+                          ],
+
+                          if (_hasError)
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                _passwordErrorText!,
+                                _errorText!,
                                 style: AppTextStyle.primaryText.copyWith(
                                   color: Colors.red,
                                   fontSize: 12.sp,
                                 ),
                               ),
                             ),
-                        ],
 
-                        if (_hasError)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              _errorText!,
-                              style: AppTextStyle.primaryText.copyWith(
-                                color: Colors.red,
-                                fontSize: 12.sp,
+                          _isFocused ? 14.height : 24.height,
+
+                          if (busy) const LinearProgressIndicator(),
+                          AppButton(
+                            height: 48.h,
+                            text: context.l10n.continueAction,
+                            onPressed: _handleContinuePressed,
+                          ),
+                          if (apiMode) ...[
+                            8.height,
+                            TextButton(
+                              onPressed: () => setState(() {
+                                _isRegistrationMode = !_isRegistrationMode;
+                                _errorText = null;
+                                _passwordErrorText = null;
+                              }),
+                              child: Text(
+                                _isRegistrationMode
+                                    ? context.l10n.loginOrRegister
+                                    : context.l10n.registerIntro,
                               ),
                             ),
-                          ),
-
-                        _isFocused ? 14.height : 24.height,
-
-                        AppButton(
-                          height: 48.h,
-                          text: context.l10n.continueAction,
-                          onPressed: _handleContinuePressed,
-                        ),
-                        if (apiMode) ...[
-                          8.height,
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _isRegistrationMode = !_isRegistrationMode;
-                              _errorText = null;
-                              _passwordErrorText = null;
-                            }),
-                            child: Text(
-                              _isRegistrationMode
-                                  ? context.l10n.loginOrRegister
-                                  : context.l10n.registerIntro,
+                          ],
+                          if (!_isRegistrationMode)
+                            TextButton(
+                              onPressed: () =>
+                                  context.goTo(const ForgotPasswordPage()),
+                              child: Text(context.l10n.faqForgotPassword),
                             ),
-                          ),
+                          14.height,
+                          const LoginTermsText(),
+                          if (apiMode && !_isRegistrationMode) ...[
+                            if (bloc.identity.supported(
+                              SocialProvider.google,
+                            )) ...[
+                              15.height,
+                              SizedBox(
+                                width: double.infinity,
+                                height: 48,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.black87,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      social(SocialProvider.google),
+                                  icon: SvgPicture.asset(
+                                    'assets/images/devicon_google.svg',
+                                    width: 20,
+                                    height: 20,
+                                  ),
+                                  label: Text(context.l10n.googleContinue),
+                                ),
+                              ),
+                            ],
+                            if (bloc.identity.supported(
+                              SocialProvider.apple,
+                            )) ...[
+                              12.height,
+                              SignInWithAppleButton(
+                                text: context.l10n.appleContinue,
+                                height: 48,
+                                onPressed: () => social(SocialProvider.apple),
+                              ),
+                            ],
+                            12.height,
+                          ],
                         ],
-                        if (!_isRegistrationMode)
-                          TextButton(
-                            onPressed: () =>
-                                context.goTo(const ForgotPasswordPage()),
-                            child: Text(context.l10n.faqForgotPassword),
-                          ),
-                        14.height,
-                        const LoginTermsText(),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

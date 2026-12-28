@@ -1,3 +1,4 @@
+import 'package:vidsell/features/auth/social_identity.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
 import 'package:vidsell/models/auth/login_request.dart';
 import 'package:vidsell/models/auth/register_request.dart';
@@ -7,6 +8,7 @@ import 'package:vidsell/models/auth/send_otp_request.dart';
 import 'package:vidsell/models/auth/verify_otp_request.dart';
 
 abstract interface class AuthRepository {
+  Future<AuthSession> loginWithProvider(SocialCredential credential);
   Future<void> sendOtp(SendOtpRequest request);
 
   Future<ResetTokenResponse> verifyOtp(VerifyOtpRequest request);

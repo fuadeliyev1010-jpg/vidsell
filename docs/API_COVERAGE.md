@@ -7,7 +7,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | Endpoint | Status | Screen |
 |---|---|---|
 | POST `/api/v1/auth/forgot-password` | wired | Forgot password |
-| POST `/api/v1/auth/google` | no UI | Provider integration pending |
+| POST `/api/v1/auth/google` | conditional | Google login wired in API mode |
 | POST `/api/v1/auth/login` | wired | Login |
 | POST `/api/v1/auth/logout` | wired | Account/logout |
 | POST `/api/v1/auth/refresh` | wired | All authenticated screens after 401 |
@@ -29,7 +29,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | POST `/api/v1/favorites/{productId}` | wired | Favorites and product cards |
 | GET `/api/v1/feed` | wired | Home/Discover feed |
 | GET `/api/v1/i18n/enums` | wired | Discover filters, listing form, wallet top-up |
-| POST `/api/v1/images` | wired | Store logo/banner, profile avatar and listing cover uploads |
+| POST `/api/v1/images` | wired | Store branding, profile avatars, listing photos and covers |
 | GET `/api/v1/notifications` | wired | Notifications |
 | PATCH `/api/v1/notifications/read-all` | wired | Notifications |
 | DELETE `/api/v1/notifications/{notificationId}` | wired | Notifications |
@@ -49,7 +49,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | GET `/api/v1/products/subcategories` | wired | Discover filters and listing form |
 | DELETE `/api/v1/products/{id}` | mock-only | My listings (repository uses `/me/listings/{id}`) |
 | GET `/api/v1/products/{id}` | mock-only | Product details (repository uses `/listings/{id}`) |
-| PUT `/api/v1/products/{id}` | mock-only | Edit listing |
+| PUT `/api/v1/products/{id}` | wired | Cabinet listing editor |
 | POST `/api/v1/products/{id}/activate` | wired | My listings |
 | POST `/api/v1/products/{id}/deactivate` | wired | My listings |
 | POST `/api/v1/products/{id}/promote` | wired | Listing promotion |
@@ -68,6 +68,7 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | DELETE `/api/v1/search/saved/{savedSearchId}` | wired | Saved searches |
 | GET `/api/v1/settings` | wired | Settings |
 | PUT `/api/v1/settings` | wired | Settings |
+| GET `/api/v1/storefronts` | wired | Paginated store directory |
 | GET `/api/v1/storefronts/following` | wired | Followed stores |
 | GET `/api/v1/storefronts/me` | wired | My storefront/cabinet |
 | PUT `/api/v1/storefronts/me` | wired | Edit storefront |
@@ -88,11 +89,11 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 | POST `/api/v1/users/{blockedId}/block` | wired | Block user action |
 | POST `/api/v1/users/{userId}/report` | wired | User report in chat |
 | POST `/api/v1/videos` | wired | Listing video upload |
-| DELETE `/api/v1/videos/{id}` | mock-only | Video management |
+| DELETE `/api/v1/videos/{id}` | wired | Delete a video after confirmation |
 | GET `/api/v1/videos/{id}` | wired | Listing video processing poll |
 | POST `/api/v1/videos/{id}/pause` | wired | Video management |
-| GET `/api/v1/videos/{id}/products` | mock-only | Video product tags |
-| DELETE `/api/v1/videos/{id}/products/{productId}` | mock-only | Video product tags |
+| GET `/api/v1/videos/{id}/products` | wired | Video product tags |
+| DELETE `/api/v1/videos/{id}/products/{productId}` | wired | Video product tags |
 | POST `/api/v1/videos/{id}/products/{productId}` | wired | Listing video attachment |
 | POST `/api/v1/videos/{id}/resume` | wired | Video management |
 | GET `/api/v1/videos/{videoId}/comments` | wired | Video comments |
@@ -109,6 +110,6 @@ Compared the 100 non-admin operations in `docs/openapi.json` with the API reposi
 
 ## Known API gaps
 
-- No public storefront-directory endpoint exists; API-mode store directory is unavailable.
+- The API has no per-account list of uploaded videos. My Videos uses the current account’s on-device upload records. Owned videos in the feed also expose tag management and deletion.
 - No delete-single-message or clear-chat endpoint exists; those actions remain disabled.
 - GET `/products/subcategories` returns a flat list with no category relation; client grouping remains a hard-coded map pending a backend category filter or `{value, category}` response.

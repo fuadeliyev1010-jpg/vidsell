@@ -12,20 +12,22 @@ import 'package:vidsell/features/discover/repositories/business_repository.dart'
 import 'package:vidsell/models/store/public_store_profile.dart';
 
 void main() {
-  test('does not request or invent a public storefront directory', () async {
-    final adapter = _StoreResponseAdapter();
-    final (client, dio) = _createClient(adapter);
-    addTearDown(() {
-      client.dispose();
-      dio.close(force: true);
-    });
+  test(
+    'directory loads each page and routes by seller ID, not store ID',
+    () async {
+      final adapter = _StoreResponseAdapter();
+      final (client, dio) = _createClient(adapter);
+      addTearDown(() {
+        client.dispose();
+        dio.close(force: true);
+      });
 
-    await expectLater(
-      ApiBusinessRepository(client).fetchPublicStores(),
-      throwsUnsupportedError,
-    );
-    expect(adapter.requests, isEmpty);
-  });
+      final stores = await ApiBusinessRepository(client).fetchPublicStores();
+      expect(stores.map((s) => s.id), ['seller-1', 'seller-2']);
+      expect(stores.last.name, 'Shop 2');
+      expect(adapter.requests, hasLength(2));
+    },
+  );
 
   test('store application and profile edits send documented fields', () async {
     final adapter = _StoreResponseAdapter();
@@ -452,6 +454,26 @@ class _StoreResponseAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (options.path == '/storefronts') {
+      final page = options.queryParameters['page'];
+      return ResponseBody.fromString(
+        jsonEncode({
+          'items': [
+            {
+              'sellerId': 'seller-$page',
+              'store': {'id': 'store', 'name': 'Shop $page'},
+            },
+          ],
+          'page': page,
+          'totalPages': 2,
+          'last': page == 2,
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     if (failApplication &&
         options.method == 'POST' &&
         options.path.endsWith('/application')) {

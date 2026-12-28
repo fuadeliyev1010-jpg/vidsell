@@ -1,3 +1,5 @@
+import 'package:vidsell/features/notifications/push_ui.dart';
+import 'package:vidsell/features/notifications/push_transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/core/pager/context_go.dart';
@@ -112,6 +114,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           children: [
             SizedBox(height: 16.h),
             _buildAppBar(context),
+            const PushPreference(),
             SizedBox(height: 12.h),
             _buildMarkAllAsReadButton(),
             SizedBox(height: 16.h),
@@ -151,7 +154,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       itemBuilder: (context, index) {
                         final item = _notifications[index];
                         return GestureDetector(
-                          onTap: () => _markAsRead(item),
+                          onTap: () async {
+                            await _markAsRead(item);
+                            if (!context.mounted) return;
+                            await openNotificationTarget(
+                              context,
+                              PushEvent.fromData({
+                                'conversationId': item.conversationId,
+                                'productId': item.productId,
+                              }),
+                            );
+                          },
                           child: _buildNotificationTile(item),
                         );
                       },

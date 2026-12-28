@@ -8,6 +8,8 @@ import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/discover/models/saved_search.dart';
+import 'package:vidsell/features/discover/models/listing_filter.dart';
+import 'package:vidsell/features/discover/pages/filter_page.dart';
 import 'package:vidsell/features/discover/models/search_suggestion.dart';
 import 'package:vidsell/features/discover/repositories/search_repository.dart';
 import 'package:vidsell/features/discover/repositories/engagement_repository.dart';
@@ -38,6 +40,7 @@ class _SearchPageState extends State<SearchPage> {
 
   List<SearchSuggestion> _filteredSuggestions = const [];
   List<Product> _results = const [];
+  ListingFilter _filter = const ListingFilter();
   bool _isLoadingSuggestions = false;
   bool _isLoadingResults = false;
   bool _hasSearched = false;
@@ -291,24 +294,38 @@ class _SearchPageState extends State<SearchPage> {
                 _isSearching &&
                 !_isLoadingResults &&
                 _searchError == null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed:
-                      _saving || _savedQuery == _searchController.text.trim()
-                      ? null
-                      : _saveQuery,
-                  icon: Icon(
-                    _savedQuery == _searchController.text.trim()
-                        ? Icons.bookmark
-                        : Icons.bookmark_border,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.tune),
+                    label: Text(context.l10n.filters),
+                    onPressed: () async {
+                      final next = await context.goTo<ListingFilter>(
+                        FilterPage(initial: _filter),
+                      );
+                      if (mounted && next != null) {
+                        setState(() => _filter = next);
+                      }
+                    },
                   ),
-                  label: Text(
-                    _savedQuery == _searchController.text.trim()
-                        ? context.l10n.savedSearch
-                        : context.l10n.save,
+                  TextButton.icon(
+                    onPressed:
+                        _saving || _savedQuery == _searchController.text.trim()
+                        ? null
+                        : _saveQuery,
+                    icon: Icon(
+                      _savedQuery == _searchController.text.trim()
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                    ),
+                    label: Text(
+                      _savedQuery == _searchController.text.trim()
+                          ? context.l10n.savedSearch
+                          : context.l10n.save,
+                    ),
                   ),
-                ),
+                ],
               ),
             Expanded(
               child: _isSearching
@@ -493,10 +510,11 @@ class _SearchPageState extends State<SearchPage> {
         () => _runSearch(_searchController.text),
       );
     }
-    if (_hasSearched && _results.isEmpty) {
+    final visible = _filter.apply(_results);
+    if (_hasSearched && visible.isEmpty) {
       return _buildEmptyState(context.l10n.searchNoResults);
     }
-    if (_hasSearched && _results.isNotEmpty) {
+    if (_hasSearched && visible.isNotEmpty) {
       return GridView.builder(
         padding: EdgeInsets.symmetric(horizontal: 16.w),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -505,9 +523,9 @@ class _SearchPageState extends State<SearchPage> {
           mainAxisSpacing: 12.h,
           childAspectRatio: 0.62,
         ),
-        itemCount: _results.length,
+        itemCount: visible.length,
         itemBuilder: (context, index) {
-          final item = _results[index];
+          final item = visible[index];
           return ProductCard(product: item);
         },
       );

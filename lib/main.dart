@@ -1,3 +1,8 @@
+import 'package:vidsell/core/pager/context_go.dart';
+import 'package:vidsell/features/notifications/push_ui.dart';
+import 'package:vidsell/features/notifications/push_service.dart';
+import 'package:vidsell/features/notifications/push_transport.dart';
+import 'package:vidsell/features/messages/pages/notification_page.dart';
 import 'dart:async';
 import 'package:device_preview/device_preview.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +25,7 @@ import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
 import 'package:vidsell/features/home/repositories/listing_detail_repository.dart';
+import 'package:vidsell/features/new_listing/repositories/video_library.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/promotion_repository.dart';
 import 'package:vidsell/features/cabinet/repositories/profile_repository.dart';
@@ -121,11 +127,80 @@ final GlobalKey<ScaffoldMessengerState> appScaffoldMessengerKey =
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final AppDependencies _dependencies;
+  StreamSubscription<({PushEvent event, bool open})>? _pushSubscription;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _banner;
+
+  void _onPush(({PushEvent event, bool open}) delivery) {
+    final owner = _dependencies.pushService?.user;
+    if (owner == null || !delivery.event.forUser(owner)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _dependencies.pushService?.user != owner) return;
+      final context =
+          appRouter.routerDelegate.navigatorKey.currentState?.overlay?.context;
+      if (context == null) return;
+      final event = delivery.event;
+      if (delivery.open) {
+        unawaited(_openPush(context, event, owner));
+        return;
+      }
+      final l = AppLocalizations.of(context)!;
+      final text = [
+        event.title,
+        event.body,
+      ].whereType<String>().where((s) => s.trim().isNotEmpty).join('\n');
+      if (_banner != null) {
+        appScaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+      }
+      final banner = appScaffoldMessengerKey.currentState?.showSnackBar(
+        SnackBar(
+          content: Text(
+            text.isEmpty ? l.notifications : text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          action: SnackBarAction(
+            label: l.pushOpen,
+            onPressed: () => unawaited(_openPush(context, event, owner)),
+          ),
+        ),
+      );
+      _banner = banner;
+      unawaited(
+        banner?.closed.then((_) {
+          if (identical(banner, _banner)) _banner = null;
+        }),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _openPush(
+    BuildContext context,
+    PushEvent event,
+    String owner,
+  ) async {
+    if (!context.mounted || _dependencies.pushService?.user != owner) return;
+    if (event.notificationId case final id?) {
+      try {
+        await _dependencies.messagingRepository.markNotificationRead(id);
+      } catch (_) {
+        /* Opening still works offline. */
+      }
+    }
+    if (!context.mounted || _dependencies.pushService?.user != owner) return;
+    final handled = await openNotificationTarget(context, event);
+    if (!handled &&
+        context.mounted &&
+        _dependencies.pushService?.user == owner) {
+      await context.goTo<void>(const NotificationsPage());
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _dependencies = AppDependencies();
+    _pushSubscription = _dependencies.pushService?.events.listen(_onPush);
     WidgetsBinding.instance.addObserver(this);
     _dependencies.apiClient.onMonetizationDisabled = () {
       _dependencies.featureFlags.disableAll();
@@ -140,6 +215,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_dependencies.pushService?.sync());
       unawaited(_refreshFeatureFlags());
     }
   }
@@ -152,6 +228,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_pushSubscription?.cancel());
+    _dependencies.pushService?.dispose();
     super.dispose();
   }
 
@@ -190,6 +268,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   previous.status != current.status ||
                   previous.session?.user.id != current.session?.user.id,
               listener: (context, state) {
+                if (_banner != null) {
+                  appScaffoldMessengerKey.currentState?.removeCurrentSnackBar();
+                }
+                _banner = null;
+                unawaited(
+                  dependencies.pushService?.bind(
+                    state.status == AuthStatus.authenticated
+                        ? state.session?.user.id
+                        : null,
+                  ),
+                );
                 final favorites = context.read<FavoritesCubit>();
                 final following = context.read<FollowingCubit>();
                 if (state.status == AuthStatus.authenticated) {
@@ -204,6 +293,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               },
               child: MultiRepositoryProvider(
                 providers: [
+                  if (dependencies.pushService case final push?)
+                    RepositoryProvider<PushService>.value(value: push),
                   RepositoryProvider<AccountActionsRepository>.value(
                     value: dependencies.accountActionsRepository,
                   ),
@@ -228,6 +319,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   RepositoryProvider<HomeRepository>.value(
                     value: dependencies.homeRepository,
                   ),
+                  if (dependencies.videoLibrary case final library?)
+                    RepositoryProvider<VideoLibrary>.value(value: library),
                   RepositoryProvider<ListingRepository>.value(
                     value: dependencies.listingRepository,
                   ),

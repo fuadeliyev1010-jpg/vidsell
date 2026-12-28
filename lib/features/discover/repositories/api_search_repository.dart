@@ -11,11 +11,23 @@ class ApiSearchRepository implements SearchRepository {
 
   @override
   Future<List<Product>> search(String query) async {
-    final data = await _client.get('/search', queryParameters: {'q': query});
-    return parsePage(
-      data,
-      (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
-    ).items.toList(growable: false);
+    final products = <String, Product>{};
+    for (var page = 1; ; page++) {
+      final data = await _client.get(
+        '/search',
+        queryParameters: {'q': query, 'page': page, 'size': 50},
+      );
+      final response = parsePage(
+        data,
+        (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
+      );
+      for (final product in response.items) {
+        products[product.id] = product;
+      }
+      if (response.last || page >= response.totalPages) {
+        return products.values.toList();
+      }
+    }
   }
 
   @override

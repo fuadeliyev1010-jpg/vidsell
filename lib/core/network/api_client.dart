@@ -373,6 +373,22 @@ class ApiClient {
     );
   }
 
+  Future<void> unregisterSignedOutDevice(
+    AuthSession session,
+    String token,
+  ) async {
+    await _request(
+      () => _dio.delete(
+        '/devices',
+        data: {'token': token},
+        options: Options(
+          headers: {'Authorization': _authorizationHeader(session)},
+          extra: {'revokingSession': true, 'skipAuthRefresh': true},
+        ),
+      ),
+    );
+  }
+
   Future<void> revokeSession(AuthSession session) async {
     await _request(
       () => _dio.post(

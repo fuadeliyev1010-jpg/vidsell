@@ -9,7 +9,6 @@ import 'package:vidsell/core/pager/context_go.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/features/cabinet/widgets/cabin_appbar.dart';
-import 'package:vidsell/features/discover/models/category_item.dart';
 import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/features/discover/pages/filter_page.dart';
@@ -45,7 +44,7 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
   final FocusNode _searchFocus = FocusNode();
   late ListingFilter? _activeFilter = widget.filter;
   late final HomeRepository _homeRepository;
-  late final Future<List<Subcategory>> _subcategoriesFuture;
+  late Future<List<Subcategory>> _subcategoriesFuture;
   String? _selectedSubcategoryId;
   List<Product> _allListings = const [];
   bool _isLoadingListings = true;
@@ -76,31 +75,54 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
     });
   }
 
-  Future<void> _loadListings({ListingFilter? filter}) async {
+  int _generation = 0, _page = 0;
+  bool _more = false, _appending = false;
+  Future<void> _loadListings({
+    ListingFilter? filter,
+    bool append = false,
+  }) async {
+    final generation = ++_generation;
+    final nextPage = append ? _page + 1 : 1;
     setState(() {
-      _isLoadingListings = true;
+      _isLoadingListings = !append;
+      _appending = append;
       _loadError = null;
     });
     final activeFilter = filter ?? _activeFilter;
     try {
       final page = await _homeRepository.fetchListings(
+        page: nextPage,
         size: 50,
-        categoryId: activeFilter?.categoryId ?? widget.categoryId,
+        filter: activeFilter,
+        productsOnly: true,
+        categoryId: activeFilter == null
+            ? widget.categoryId
+            : activeFilter.categoryId,
         subcategoryId: _selectedSubcategoryId,
         brand: _selectedBrand == 'all' ? null : _selectedBrand,
         cityId: activeFilter?.cityId,
         sellerType: activeFilter?.sellerType,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _allListings = page.items
-            .map((item) => item.product)
-            .whereType<Product>()
-            .toList(growable: false);
+        _page = nextPage;
+        _more = !page.last && nextPage < page.totalPages;
+        _appending = false;
+        _allListings = [
+          if (append) ..._allListings,
+          ...page.items.map((item) => item.product).whereType<Product>(),
+        ];
         _isLoadingListings = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      if (append) {
+        setState(() => _appending = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.homeLoadError)));
+        return;
+      }
       setState(() {
         _loadError = context.l10n.homeLoadError;
         _isLoadingListings = false;
@@ -117,7 +139,8 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
 
   List<Product> get _filteredListings {
     final query = _searchQuery.toLowerCase();
-    return _allListings
+    return (_activeFilter ?? const ListingFilter())
+        .apply(_allListings, matchCategory: false)
         .where((item) {
           if (_selectedSubcategoryId != null &&
               item.subcategoryId?.toUpperCase() !=
@@ -139,18 +162,6 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
               !(item.city ?? '').toLowerCase().contains(query)) {
             return false;
           }
-          if (_activeFilter?.cityId != null &&
-              item.cityId != _activeFilter!.cityId) {
-            return false;
-          }
-          if (_activeFilter?.minPrice != null &&
-              item.price < _activeFilter!.minPrice!) {
-            return false;
-          }
-          if (_activeFilter?.maxPrice != null &&
-              item.price > _activeFilter!.maxPrice!) {
-            return false;
-          }
           return true;
         })
         .toList(growable: false);
@@ -159,16 +170,23 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
   Future<void> _openFilter() async {
     final result = await context.goTo<ListingFilter>(
       FilterPage(
-        category: CategoryItem(
-          id: widget.categoryId ?? 'electronics',
-          label: widget.title,
-          iconPath: 'assets/images/computer 2.png',
-        ),
+        initial:
+            _activeFilter ??
+            ListingFilter(
+              categoryId: widget.categoryId,
+              categoryName: widget.categoryId == null ? null : widget.title,
+              subcategoryId: _selectedSubcategoryId,
+            ),
       ),
     );
     if (result != null && mounted) {
       setState(() {
         _activeFilter = result;
+        _subcategoriesFuture = result.categoryId == null
+            ? Future.value([])
+            : context.read<SubcategoryRepository>().fetchForCategory(
+                result.categoryId!,
+              );
         _selectedSubcategoryId = result.subcategoryId;
         _selectedBrand = 'all';
       });
@@ -191,12 +209,7 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
   }
 
   void _openMap(List<Product> listings) {
-    context.goTo(
-      FullScreenMapPage(
-        listings: listings.isNotEmpty ? listings : _allListings,
-      ),
-      fullscreenDialog: true,
-    );
+    context.goTo(FullScreenMapPage(listings: listings), fullscreenDialog: true);
   }
 
   void _openFavorites() {
@@ -209,7 +222,10 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
     return Scaffold(
       backgroundColor: AppColor.primaryColor,
       appBar: CabinAppbar(
-        title: widget.title,
+        title:
+            _activeFilter?.subcategoryName ??
+            _activeFilter?.categoryName ??
+            widget.title,
         appBarHeight: 55.h,
         spaceBetweenTitleAndDivider: 14.h,
       ),
@@ -242,7 +258,9 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
                               return const SizedBox.shrink();
                             }
                             return CategoryChipRows(
-                              categoryId: widget.categoryId,
+                              categoryId: _activeFilter == null
+                                  ? widget.categoryId
+                                  : _activeFilter?.categoryId,
                               subcategories: subcategories,
                               selectedSubcategoryId: _selectedSubcategoryId,
                               selectedBrand: _selectedBrand,
@@ -350,7 +368,16 @@ class _CategoryResultsPageState extends State<CategoryResultsPage> {
                             ),
                           ),
                         ),
-                      SliverToBoxAdapter(child: 24.height),
+                      if (_more && !_isLoadingListings && _loadError == null)
+                        SliverToBoxAdapter(
+                          child: TextButton(
+                            onPressed: _appending
+                                ? null
+                                : () => _loadListings(append: true),
+                            child: Text(context.l10n.marketMore),
+                          ),
+                        ),
+                      SliverToBoxAdapter(child: 80.height),
                     ],
                   ),
                   Positioned(bottom: 18.h, child: _buildMapButton(listings)),

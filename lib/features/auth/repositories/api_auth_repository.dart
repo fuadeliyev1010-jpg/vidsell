@@ -5,6 +5,7 @@ import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
+import 'package:vidsell/features/auth/social_identity.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
 import 'package:vidsell/models/auth/auth_response.dart';
 import 'package:vidsell/models/auth/login_request.dart';
@@ -18,11 +19,34 @@ class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository({
     required ApiClient client,
     required SessionStore sessionStore,
+    this.unregisterDevice,
   }) : _client = client,
        _sessionStore = sessionStore;
 
   final ApiClient _client;
   final SessionStore _sessionStore;
+  final Future<void> Function(AuthSession)? unregisterDevice;
+  int _generation = 0;
+
+  @override
+  Future<AuthSession> loginWithProvider(SocialCredential credential) async {
+    final version = ++_generation;
+    final path = switch (credential.provider) {
+      SocialProvider.google => '/auth/google',
+      SocialProvider.apple => '/auth/apple',
+    };
+    final session = await _authenticate(path, credential.payload());
+    if (session.accessToken.isEmpty ||
+        session.refreshToken.isEmpty ||
+        session.user.id.trim().isEmpty) {
+      throw const FormatException('Incomplete authentication response');
+    }
+    await _sessionStore.mutate(() async {
+      if (version != _generation) throw StateError('Sign-in superseded');
+      await _sessionStore.write(session);
+    });
+    return session;
+  }
 
   @override
   Stream<void> get onSessionExpired => _client.onSessionExpired;
@@ -85,6 +109,7 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {
+    _generation++;
     final previous = await _sessionStore.mutate(() async {
       final session = await _sessionStore.read();
       await _sessionStore.clear();
@@ -94,6 +119,13 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   Future<void> _revoke(AuthSession previous) async {
+    try {
+      await unregisterDevice
+          ?.call(previous)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      debugPrint('Could not remove device before remote logout.');
+    }
     try {
       await _client.revokeSession(previous);
     } on ApiException {

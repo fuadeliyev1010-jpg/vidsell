@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
 import 'package:vidsell/features/cabinet/repositories/user_listing_repository.dart';
 import 'package:vidsell/models/common/page_response.dart';
@@ -374,6 +375,7 @@ class MockHomeRepository implements HomeRepository {
     double? latitude,
     double? longitude,
     SellerType? sellerType,
+    ListingFilter? filter,
     bool productsOnly = false,
   }) async {
     final start = (page - 1) * size;

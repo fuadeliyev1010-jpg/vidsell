@@ -18,7 +18,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
 | POST `/api/v1/auth/forgot-password` | USED | Forgot password | Yes | — |
-| POST `/api/v1/auth/google` | NOT USED | Provider integration pending | No | L |
+| POST `/api/v1/auth/google` | WIRED | Requires Google client IDs | No | L |
 | POST `/api/v1/auth/login` | USED | Login | Yes | — |
 | POST `/api/v1/auth/logout` | USED | Account/logout | Yes | — |
 | POST `/api/v1/auth/refresh` | USED | Authenticated API requests after token expiry | Yes (background) | — |
@@ -132,7 +132,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | POST `/api/v1/products/{id}/share` | NOT USED | Product share sheet uses native/platform sharing; backend share tracking is not called | Yes | S |
 | POST `/api/v1/products/{id}/sold` | USED | Mark listing sold | Yes | — |
 | POST `/api/v1/products/{id}/submit-review` | NOT USED | Product review flow uses `/products/{productId}/reviews` instead | Yes | S |
-| PUT `/api/v1/products/{id}` | NOT USED | Edit listing; there is no listing-edit screen/form in the app | No | L |
+| PUT `/api/v1/products/{id}` | USED | Edit listing in Cabinet | Yes | — |
 
 ## promotion-controller
 
@@ -187,7 +187,7 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
 | DELETE `/api/v1/storefronts/{sellerId}/follow` | USED | Unfollow store | Yes | — |
-| GET `/api/v1/storefronts` | MOCK-ONLY | Store directory; API repository currently reports it unavailable, while the mock repository supplies stores | Yes | S |
+| GET `/api/v1/storefronts` | USED | Discover store directory | Yes | — |
 | GET `/api/v1/storefronts/following` | USED | Followed stores | Yes | — |
 | GET `/api/v1/storefronts/me` | USED | My storefront | Yes | — |
 | GET `/api/v1/storefronts/me/statistics` | USED | Business statistics | Yes | — |
@@ -220,10 +220,10 @@ Live source: `http://localhost:8080/v3/api-docs`, saved as [openapi_live.json](.
 
 | Endpoint | Status | Screen/feature | UI exists? | Effort |
 |---|---|---|---|---|
-| DELETE `/api/v1/videos/{id}` | NOT USED | Delete uploaded video; current picker only manages local selection | No (remote video management) | M |
-| DELETE `/api/v1/videos/{id}/products/{productId}` | NOT USED | Remove a product tag from a video; only initial tagging is supported | Partial (video upload/tag-on-create) | M |
+| DELETE `/api/v1/videos/{id}` | USED | My Videos and owned feed videos | Yes | — |
+| DELETE `/api/v1/videos/{id}/products/{productId}` | USED | My Videos and owned feed videos | Yes | — |
 | GET `/api/v1/videos/{id}` | USED | Poll listing video processing | Yes | — |
-| GET `/api/v1/videos/{id}/products` | NOT USED | View products tagged to a video; no tag-management view exists | No | M |
+| GET `/api/v1/videos/{id}/products` | USED | My Videos and owned feed videos | Yes | — |
 | POST `/api/v1/videos` | USED | Upload listing video | Yes | — |
 | POST `/api/v1/videos/{id}/pause` | USED | Pause video processing | Yes | — |
 | POST `/api/v1/videos/{id}/products/{productId}` | USED | Tag product to listing video | Yes | — |
@@ -245,13 +245,12 @@ None found. All app backend paths found in the API repositories and direct `ApiC
 
 ## Quick wins
 
-- **GET `/api/v1/storefronts`** — the Stores page exists and the mock directory is present; implement the API repository method.
 - **GET `/api/v1/products/cities`** — city-picker UI exists; replace the static/mock catalog with the API-backed catalog.
 - **GET `/api/v1/products/conditions`** — the listing condition selector exists; load its values from the endpoint instead of the local enum list.
 
 ## New work
 
-- Implement Google sign-in and add a listing-edit form for **PUT `/api/v1/products/{id}`**.
-- **M:** Add brand/model autocomplete UI and wire the brand/popular-brand/popular-model endpoints; add remote video management and tagged-product viewing/removal; add a response-rate display before wiring its endpoint.
+- Verify Google sign-in with configured clients. See [mobile setup](PHASE3_SETUP.md).
+- **M:** Add brand/model autocomplete UI and wire the brand/popular-brand/popular-model endpoints; add a response-rate display before wiring its endpoint.
 - **M:** Integrate the map/nearby and subcategory-options endpoints with their existing map and category-picker screens; this needs response/query mapping beyond a simple repository call.
 - **S (optional/alternative routes):** Promotion availability and `/products/{id}/promote` are not needed by the current package/purchase flow; `/products/{id}/submit-review` duplicates the used reviews route; `/products/{id}/share` is not needed for native sharing unless backend share tracking is desired.

@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'package:path/path.dart' as paths;
 
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/image_upload_repository.dart';
 import 'package:vidsell/features/new_listing/models/listing_draft.dart';
 import 'package:vidsell/features/new_listing/repositories/api_video_repository.dart';
+import 'package:vidsell/features/new_listing/repositories/video_library.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/models/enums/product_category.dart';
 import 'package:vidsell/models/enums/product_condition.dart';
@@ -12,13 +14,30 @@ import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/models/product/product_request.dart';
 
 class ApiListingRepository implements ListingRepository {
-  ApiListingRepository(this._client, {ImageUploadRepository? images})
-    : _images = images ?? ApiImageUploadRepository(_client);
+  ApiListingRepository(
+    this._client, {
+    ImageUploadRepository? images,
+    this.library,
+  }) : _images = images ?? ApiImageUploadRepository(_client);
 
   final ApiClient _client;
   final ImageUploadRepository _images;
+  final VideoLibrary? library;
 
   ApiVideoRepository get _videos => ApiVideoRepository(_client);
+
+  @override
+  Future<Product> updateListing(Product original, ListingEdit changes) async {
+    final urls = await uploadImages(changes.photos);
+    final data = await _client.put(
+      '/products/${original.id}',
+      data: changes.toJson(urls),
+    );
+    if (data is! Map<String, dynamic> || data['id'] != original.id) {
+      throw const FormatException('Invalid updated listing');
+    }
+    return Product.fromJson(data, mediaOrigin: _client.mediaOrigin);
+  }
 
   @override
   Future<List<String>> uploadImages(List<String> localPaths) async {
@@ -35,6 +54,7 @@ class ApiListingRepository implements ListingRepository {
       throw StateError('A product can be tagged to only one video.');
     }
 
+    final owner = draft.videoPaths.isEmpty ? null : await library?.owner();
     final request = ProductRequest(
       title: draft.title,
       price: draft.price,
@@ -65,9 +85,35 @@ class ApiListingRepository implements ListingRepository {
     }
 
     if (draft.videoPaths.isNotEmpty) {
+      if (owner != null) {
+        final task = UploadRecord(
+          owner: owner,
+          extension: paths.extension(draft.videoPaths.single),
+          productId: product.id,
+          title: product.title,
+        );
+        return _publishVideo(product, task, draft.videoPaths.single);
+      }
       return _attachVideo(product, draft.videoPaths.single);
     }
     return product;
+  }
+
+  Future<Product> _publishVideo(
+    Product product,
+    UploadRecord task,
+    String path,
+  ) async {
+    try {
+      await library!.attach(task, source: path);
+      return product;
+    } catch (error) {
+      throw ProductVideoAttachmentException(
+        product: product,
+        cause: error,
+        retry: () => _publishVideo(product, task, path),
+      );
+    }
   }
 
   Future<Product> _attachVideo(

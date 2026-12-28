@@ -15,6 +15,18 @@ class MockListingRepository implements ListingRepository {
   int _nextId = 1;
 
   @override
+  Future<Product> updateListing(Product original, ListingEdit changes) async {
+    final updated = Product.fromJson({
+      ...original.toJson(),
+      ...changes.toJson(changes.photos),
+      'model': changes.model,
+      'conditionLabel': null,
+    });
+    onListingCreated?.call(updated);
+    return updated;
+  }
+
+  @override
   Future<List<String>> uploadImages(List<String> localPaths) async =>
       List.unmodifiable(localPaths);
 
@@ -25,7 +37,12 @@ class MockListingRepository implements ListingRepository {
     }
 
     final id = 'mock-listing-${_nextId++}';
-    final imageUrls = await uploadImages(draft.imagePaths);
+    final imageUrls = await uploadImages(
+      {
+        ...draft.videoCoverPaths.where((p) => p.isNotEmpty),
+        ...draft.imagePaths,
+      }.toList(),
+    );
     final product = Product(
       id: id,
       title: draft.title,

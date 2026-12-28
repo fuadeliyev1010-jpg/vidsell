@@ -1,3 +1,7 @@
+import 'package:vidsell/features/new_listing/pages/my_videos_page.dart';
+import 'package:vidsell/features/new_listing/repositories/video_library.dart';
+import 'package:vidsell/features/new_listing/pages/edit_listing_page.dart';
+import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -239,10 +243,18 @@ class _CabinetPageState extends State<CabinetPage>
         listing.status == ProductStatus.active ||
         listing.status == ProductStatus.underReview;
     final isActive = listing.status == ProductStatus.active;
+    final canEdit = context.read<ListingRepository?>() != null;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (context) => InactiveListingActionBottomSheet(
+        onEdit:
+            listing.status == ProductStatus.sold ||
+                listing.status == ProductStatus.deleted ||
+                !canEdit
+            ? null
+            : () => _editListing(listing),
         statusActionLabel: isActive
             ? context.l10n.pauseListing
             : context.l10n.activate,
@@ -262,6 +274,16 @@ class _CabinetPageState extends State<CabinetPage>
       ),
     );
     if (mounted) setState(() => _selectedListingId = null);
+  }
+
+  Future<void> _editListing(Product listing) async {
+    final saved = await context.goTo<bool>(EditListingPage(product: listing));
+    if (!mounted || saved != true) return;
+    ListingRefreshNotifier.instance.refresh();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.l10n.marketSaved)));
+    await Future.wait([_loadMyListings(), _loadStatusCounts()]);
   }
 
   Future<void> _loadMyListings({int? onlyTab}) async {
@@ -568,6 +590,16 @@ class _CabinetPageState extends State<CabinetPage>
                     _buildWalletAndStatsCard(),
                     16.height,
                     _buildMarketCard(),
+                    if (context.read<VideoLibrary?>() != null)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.video_library_outlined,
+                          color: AppColor.activeColor,
+                        ),
+                        title: Text(context.l10n.marketVideos),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.goTo(const MyVideosPage()),
+                      ),
                     16.height,
                     _buildTabBar(),
                     16.height,

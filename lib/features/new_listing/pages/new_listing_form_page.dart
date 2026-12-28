@@ -293,30 +293,13 @@ class _NewListingFormPageState extends State<NewListingFormPage> {
                         }),
                         onVideoRemoved: (index) => setState(() {
                           _coverBusy = false;
-                          final coverPath = _videoCoverUrls[index];
-                          if (coverPath.isNotEmpty) {
-                            _imageUrls.remove(coverPath);
-                          }
                           _videoUrls.removeAt(index);
                           _videoDurations.removeAt(index);
                           _videoCoverUrls.removeAt(index);
                         }),
                         onVideoCoverChanged: (index, path) {
                           if (index >= _videoCoverUrls.length) return;
-                          setState(() {
-                            final previousPath = _videoCoverUrls[index];
-                            _videoCoverUrls[index] = path;
-                            if (previousPath.isEmpty) {
-                              _imageUrls.add(path);
-                            } else {
-                              final imageIndex = _imageUrls.indexOf(
-                                previousPath,
-                              );
-                              if (imageIndex >= 0) {
-                                _imageUrls[imageIndex] = path;
-                              }
-                            }
-                          });
+                          setState(() => _videoCoverUrls[index] = path);
                         },
                       ),
                     ),

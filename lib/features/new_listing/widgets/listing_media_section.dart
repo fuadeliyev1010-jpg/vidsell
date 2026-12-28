@@ -13,6 +13,7 @@ import 'package:vidsell/core/constants/app_text_style.dart';
 import 'package:vidsell/core/utils/int_sizedbox_extention.dart';
 import 'package:vidsell/features/cabinet/pages/video_picker_bottom_sheet.dart';
 import 'package:vidsell/features/new_listing/widgets/listing_form_components.dart';
+import 'package:vidsell/features/new_listing/widgets/listing_photos.dart';
 
 import 'package:vidsell/l10n/app_localizations.dart';
 import 'package:vidsell/l10n/app_localizations_extensions.dart';
@@ -46,6 +47,12 @@ class ListingMediaSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        ListingPhotos(
+          photos: imagePaths,
+          onAdd: onImageAdded,
+          onRemove: onImageRemoved,
+        ),
+        20.height,
         ListingSectionHeader(context.l10n.listingVideoSection),
         8.height,
         if (videoPaths.isEmpty)

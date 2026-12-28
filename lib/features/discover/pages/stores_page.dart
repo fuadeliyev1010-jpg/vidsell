@@ -1,3 +1,5 @@
+import 'package:vidsell/features/home/page/store_page.dart';
+import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -138,7 +140,7 @@ class _StoresPageState extends State<StoresPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  _loadError.toString(),
+                                  context.l10n.genericError,
                                   textAlign: TextAlign.center,
                                 ),
                                 TextButton(
@@ -153,8 +155,20 @@ class _StoresPageState extends State<StoresPage> {
                   : ListView.builder(
                       padding: EdgeInsets.symmetric(horizontal: 12.w),
                       itemCount: filteredStores.length,
-                      itemBuilder: (context, index) =>
-                          _buildStoreTile(filteredStores[index]),
+                      itemBuilder: (context, index) => InkWell(
+                        onTap: () {
+                          final store = filteredStores[index];
+                          context.goTo(
+                            StorePage(
+                              storeName: store.name,
+                              sellerId: store.id,
+                              sellerAvatar: store.logoUrl,
+                              sellerType: SellerType.store,
+                            ),
+                          );
+                        },
+                        child: _buildStoreTile(filteredStores[index]),
+                      ),
                     ),
             ),
             const BottomNavigation(currentNavIndex: 1),
@@ -177,6 +191,9 @@ class _StoresPageState extends State<StoresPage> {
           CircleAvatar(
             radius: 17.r,
             backgroundColor: AppColor.bgElavated,
+            foregroundImage: store.logoUrl?.startsWith('http') == true
+                ? NetworkImage(store.logoUrl!)
+                : null,
             child: Icon(
               Icons.storefront_outlined,
               color: AppColor.secondaryTextColor,
@@ -191,6 +208,8 @@ class _StoresPageState extends State<StoresPage> {
               children: [
                 Text(
                   store.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.primaryText.copyWith(fontSize: 11.sp),
                 ),
                 2.height,
@@ -206,18 +225,7 @@ class _StoresPageState extends State<StoresPage> {
               ],
             ),
           ),
-          if (store.phone.trim().isNotEmpty) ...[
-            8.width,
-            Container(
-              width: 27.w,
-              height: 27.w,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColor.success),
-              ),
-              child: Icon(Icons.phone, color: AppColor.success, size: 14.sp),
-            ),
-          ],
+          const Icon(Icons.chevron_right, color: Colors.white70),
         ],
       ),
     );

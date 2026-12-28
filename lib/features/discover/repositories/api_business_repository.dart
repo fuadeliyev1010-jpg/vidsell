@@ -220,8 +220,32 @@ class ApiBusinessRepository implements BusinessRepository {
 
   @override
   Future<List<Store>> fetchPublicStores() async {
-    // TODO(api): OpenAPI has no public storefront directory endpoint.
-    throw UnsupportedError('Public storefront listing is not available.');
+    final stores = <String, Store>{};
+    for (var page = 1; ; page++) {
+      final data = await _client.get(
+        '/storefronts',
+        queryParameters: {'page': page, 'size': 20},
+      );
+      if (data is! Map || data['items'] is! List) {
+        throw const FormatException('Invalid storefront directory');
+      }
+      final result = parsePage(data, (item) {
+        final seller = item['sellerId'];
+        if (seller is! String || seller.isEmpty || item['store'] is! Map) {
+          throw const FormatException('Invalid public store');
+        }
+        return Store.fromJson({
+          ...item,
+          'id': seller,
+        }, mediaOrigin: _client.mediaOrigin);
+      });
+      for (final store in result.items) {
+        stores[store.id] = store;
+      }
+      if (result.last || page >= result.totalPages) {
+        return stores.values.toList();
+      }
+    }
   }
 
   @override

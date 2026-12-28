@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+GOOGLE_REVERSED_CLIENT_ID = az.vidsell.app
+PUSH_ENVIRONMENT = production
+#include? "Providers.xcconfig"

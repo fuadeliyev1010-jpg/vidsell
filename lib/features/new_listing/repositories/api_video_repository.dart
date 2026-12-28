@@ -58,6 +58,25 @@ class ApiVideoRepository implements VideoRepository {
   }
 
   @override
+  Future<List<String>> taggedProducts(String videoId) async {
+    final ids = await _client.get('/videos/$videoId/products');
+    if (ids is! List || ids.any((id) => id is! String || id.isEmpty)) {
+      throw const FormatException('Invalid tagged products');
+    }
+    return ids.cast<String>();
+  }
+
+  @override
+  Future<void> untagProduct(String videoId, String productId) async {
+    await _client.delete('/videos/$videoId/products/$productId');
+  }
+
+  @override
+  Future<void> deleteVideo(String videoId) async {
+    await _client.delete('/videos/$videoId');
+  }
+
+  @override
   Future<Video> pause(String videoId) async =>
       _parse(await _client.post('/videos/$videoId/pause'));
 

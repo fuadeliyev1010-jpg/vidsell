@@ -2901,4 +2901,92 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get listingCreatedVideoFailed =>
       'Your listing was created, but its video could not be attached.';
+
+  @override
+  String get marketPhotos => 'Listing photos';
+
+  @override
+  String get addListingPhoto => 'Add photo';
+
+  @override
+  String get marketVideos => 'My videos';
+
+  @override
+  String get marketTagged => 'Tagged listings';
+
+  @override
+  String get marketTag => 'Tag a listing';
+
+  @override
+  String get marketUntag => 'Remove tag';
+
+  @override
+  String get marketDeleteVideo => 'Delete video permanently?';
+
+  @override
+  String get marketDeleteBody =>
+      'This removes the video and all its tags. Your listings will stay online.';
+
+  @override
+  String get marketResume => 'Retry video upload';
+
+  @override
+  String get marketDiscard => 'Discard pending upload';
+
+  @override
+  String get marketPending => 'Upload incomplete';
+
+  @override
+  String get marketVideosHint =>
+      'Videos uploaded on this device. You can also manage your videos from the feed.';
+
+  @override
+  String get marketEmpty => 'No videos yet';
+
+  @override
+  String get marketLikeNew => 'Like new';
+
+  @override
+  String get marketParts => 'For parts';
+
+  @override
+  String get marketMore => 'Load more';
+
+  @override
+  String get marketSaved => 'Listing updated';
+
+  @override
+  String get marketTagEmpty => 'No tagged listings';
+
+  @override
+  String get marketRemoveConfirm => 'Remove this listing from the video?';
+
+  @override
+  String get marketDiscardConfirm =>
+      'Discard this upload? The listing will remain.';
+
+  @override
+  String get googleContinue => 'Continue with Google';
+
+  @override
+  String get googleNotLinked =>
+      'No Vidsell account is linked to this Google email. Sign in with your phone number or create an account.';
+
+  @override
+  String get appleContinue => 'Continue with Apple';
+
+  @override
+  String get pushTitle => 'Push notifications';
+
+  @override
+  String get pushBlocked => 'Allow notifications in your device settings.';
+
+  @override
+  String get pushRetry => 'Notifications could not sync. Tap to retry.';
+
+  @override
+  String get pushOpen => 'Open';
+
+  @override
+  String get pushDescription => 'Messages and marketplace updates';
 }

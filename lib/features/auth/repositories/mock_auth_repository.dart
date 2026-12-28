@@ -1,3 +1,4 @@
+import 'package:vidsell/features/auth/social_identity.dart';
 import 'package:vidsell/core/network/mock_api_client.dart';
 import 'package:vidsell/core/storage/session_store.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
@@ -10,6 +11,10 @@ import 'package:vidsell/models/auth/send_otp_request.dart';
 import 'package:vidsell/models/auth/verify_otp_request.dart';
 
 class MockAuthRepository implements AuthRepository {
+  @override
+  Future<AuthSession> loginWithProvider(SocialCredential credential) async =>
+      throw UnsupportedError('Social sign-in requires API mode');
+
   MockAuthRepository({MockApiClient? client, SessionStore? sessionStore})
     : _client = client ?? MockApiClient(sessionStore: sessionStore);
 

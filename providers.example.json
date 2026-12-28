@@ -1,0 +1,11 @@
+{
+  "APP_ENV": "staging",
+  "BACKEND_MODE": "api",
+  "API_BASE_URL": "https://api.example.com/api/v1",
+  "GOOGLE_WEB_CLIENT_ID": "",
+  "GOOGLE_IOS_CLIENT_ID": "",
+  "ENABLE_APPLE_LOGIN": false,
+  "APPLE_SERVICE_ID": "",
+  "APPLE_REDIRECT_URI": "",
+  "ENABLE_PUSH": false
+}

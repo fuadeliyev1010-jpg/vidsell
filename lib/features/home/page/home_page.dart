@@ -11,6 +11,8 @@ import 'package:vidsell/core/widgets/app_icon_button.dart';
 import 'package:vidsell/core/widgets/bottom_navigation.dart';
 import 'package:vidsell/core/widgets/transparent_text_button.dart';
 import 'package:vidsell/core/services/listing_refresh_notifier.dart';
+import 'package:vidsell/features/new_listing/pages/my_videos_page.dart';
+import 'package:vidsell/features/new_listing/repositories/video_library.dart';
 import 'package:vidsell/features/home/page/store_page.dart';
 import 'package:vidsell/features/home/utils/seller_listings.dart';
 import 'package:vidsell/features/auth/bloc/auth_bloc.dart';
@@ -641,6 +643,20 @@ class _HomePageState extends State<HomePage> {
         product != null &&
         context.watch<FavoritesCubit>().isFavorite(product.id);
     final actions = <Widget>[];
+    if (isOwnListing &&
+        listing.ownerId == currentUserId &&
+        listing.videoId.isNotEmpty &&
+        context.read<VideoLibrary?>() != null) {
+      actions.add(
+        IconButton.filledTonal(
+          tooltip: context.l10n.marketVideos,
+          icon: const Icon(Icons.video_settings_outlined),
+          onPressed: () => context.goTo(
+            MyVideosPage(videoId: listing.videoId, title: product?.title),
+          ),
+        ),
+      );
+    }
     if (product != null) {
       actions.add(
         HomeCircleAction(

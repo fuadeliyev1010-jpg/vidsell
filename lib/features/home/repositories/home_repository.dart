@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/models/enums/feed_tab.dart';
 import 'package:vidsell/models/enums/seller_type.dart';
 import 'package:vidsell/models/common/page_response.dart';
@@ -16,6 +17,7 @@ abstract interface class HomeRepository {
     double? latitude,
     double? longitude,
     SellerType? sellerType,
+    ListingFilter? filter,
     bool productsOnly = false,
   });
 }

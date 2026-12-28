@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -100,6 +101,7 @@ class _EmptyHomeRepository implements HomeRepository {
     double? latitude,
     double? longitude,
     SellerType? sellerType,
+    ListingFilter? filter,
     bool productsOnly = false,
   }) async => PageResponse(
     items: const [],

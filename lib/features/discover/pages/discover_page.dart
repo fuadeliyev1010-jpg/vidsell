@@ -14,6 +14,7 @@ import 'package:vidsell/models/product/product.dart';
 import 'package:vidsell/features/discover/pages/category_grid_page.dart';
 import 'package:vidsell/features/cabinet/pages/business_login_page.dart';
 import 'package:vidsell/features/discover/pages/filter_page.dart';
+import 'package:vidsell/features/discover/pages/stores_page.dart';
 import 'package:vidsell/features/discover/pages/search_page.dart';
 import 'package:vidsell/features/discover/pages/selected_items_page.dart';
 import 'package:vidsell/features/discover/models/listing_filter.dart';
@@ -359,7 +360,10 @@ class _DiscoverPageState extends State<DiscoverPage>
       context.goTo(
         CategoryResultsPage(
           filter: result,
-          title: result.subcategoryName ?? result.categoryName ?? 'Telefonlar',
+          title:
+              result.subcategoryName ??
+              result.categoryName ??
+              context.l10n.filters,
           categoryId: result.categoryId,
           subcategoryId: result.subcategoryId,
         ),
@@ -551,6 +555,14 @@ class _DiscoverPageState extends State<DiscoverPage>
           ),
         ),
         10.width,
+        IconButton(
+          tooltip: context.l10n.allStores,
+          onPressed: () => context.goTo(const StoresPage()),
+          icon: const Icon(
+            Icons.storefront_outlined,
+            color: AppColor.activeColor,
+          ),
+        ),
         InkWell(
           borderRadius: BorderRadius.circular(20.r),
           onTap: _openFilterPage,

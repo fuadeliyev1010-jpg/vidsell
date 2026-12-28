@@ -1,3 +1,4 @@
+import 'package:vidsell/features/discover/models/listing_filter.dart';
 import 'package:vidsell/core/network/api_client.dart';
 import 'package:vidsell/core/network/page_response_parser.dart';
 import 'package:vidsell/features/home/repositories/home_repository.dart';
@@ -25,9 +26,11 @@ class ApiHomeRepository implements HomeRepository {
     double? latitude,
     double? longitude,
     SellerType? sellerType,
+    ListingFilter? filter,
     bool productsOnly = false,
   }) async {
     final useProducts =
+        filter != null ||
         productsOnly ||
         categoryId != null ||
         subcategoryId != null ||
@@ -41,10 +44,11 @@ class ApiHomeRepository implements HomeRepository {
             queryParameters: {
               'page': page - 1,
               'size': size,
+              ...?filter?.productParameters,
               'category': ?_categoryCode(categoryId),
               'subcategory': ?subcategoryId?.toUpperCase(),
               'brand': ?brand,
-              'city': ?cityId,
+              'city': ?(filter?.cityName ?? cityId),
               'sellerId': ?sellerId,
               'sellerType': ?sellerType?.code,
               'lat': ?latitude,

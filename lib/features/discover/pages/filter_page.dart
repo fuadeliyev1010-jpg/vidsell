@@ -1,3 +1,6 @@
+import 'package:vidsell/models/enums/product_condition.dart';
+import 'package:vidsell/features/new_listing/pages/edit_listing_page.dart'
+    show conditionName;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -37,7 +40,8 @@ String sellerTypeFilterLabel(
 
 class FilterPage extends StatefulWidget {
   final CategoryItem? category;
-  const FilterPage({super.key, this.category});
+  final ListingFilter? initial;
+  const FilterPage({super.key, this.category, this.initial});
 
   @override
   State<FilterPage> createState() => _FilterPageState();
@@ -47,6 +51,11 @@ class _FilterPageState extends State<FilterPage> {
   final TextEditingController _minController = TextEditingController();
   final TextEditingController _maxController = TextEditingController();
 
+  final _brand = TextEditingController(),
+      _model = TextEditingController(),
+      _color = TextEditingController(),
+      _storage = TextEditingController();
+  ProductCondition? _condition;
   String? _selectedCategoryId;
   String? _selectedCategoryName;
   String? _selectedSubcategoryId;
@@ -62,6 +71,24 @@ class _FilterPageState extends State<FilterPage> {
     super.initState();
     _selectedCategoryId = widget.category?.id;
     _selectedCategoryName = widget.category?.label;
+    final f = widget.initial;
+    if (f != null) {
+      _selectedCategoryId = f.categoryId ?? widget.category?.id;
+      _selectedCategoryName = f.categoryName ?? widget.category?.label;
+      _selectedSubcategoryId = f.subcategoryId;
+      _selectedSubcategory = f.subcategoryName;
+      _selectedCityId = f.cityId;
+      _selectedCity = f.cityName;
+      _selectedSort = f.sort;
+      _selectedSellerType = f.sellerType;
+      _minController.text = f.minPrice?.toString() ?? '';
+      _maxController.text = f.maxPrice?.toString() ?? '';
+      _brand.text = f.brand ?? '';
+      _model.text = f.model ?? '';
+      _color.text = f.color ?? '';
+      _storage.text = f.storage ?? '';
+      _condition = f.condition;
+    }
     _loadSellerTypeLabels();
   }
 
@@ -97,6 +124,11 @@ class _FilterPageState extends State<FilterPage> {
 
   void _resetFilters() {
     setState(() {
+      _brand.clear();
+      _model.clear();
+      _color.clear();
+      _storage.clear();
+      _condition = null;
       _minController.clear();
       _maxController.clear();
       _selectedCategoryId = widget.category?.id;
@@ -124,21 +156,21 @@ class _FilterPageState extends State<FilterPage> {
   }
 
   void _applyFilters() {
-    // Validate price inputs
-    if (_minController.text.isNotEmpty && _maxController.text.isNotEmpty) {
-      final minPrice = double.tryParse(_minController.text);
-      final maxPrice = double.tryParse(_maxController.text);
-
-      if (minPrice != null && maxPrice != null && minPrice > maxPrice) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.minimumPriceError)));
-        return;
-      }
+    double? price(TextEditingController c) =>
+        double.tryParse(c.text.trim().replaceAll(',', '.'));
+    String? value(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+    final minPrice = price(_minController), maxPrice = price(_maxController);
+    if ([_minController, _maxController].any(
+          (c) =>
+              value(c) != null && (price(c)?.isFinite != true || price(c)! < 0),
+        ) ||
+        (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.minimumPriceError)));
+      return;
     }
-
-    final minPrice = double.tryParse(_minController.text.replaceAll(',', '.'));
-    final maxPrice = double.tryParse(_maxController.text.replaceAll(',', '.'));
     context.goBack(
       ListingFilter(
         categoryId: _selectedCategoryId,
@@ -147,6 +179,11 @@ class _FilterPageState extends State<FilterPage> {
         subcategoryName: _selectedSubcategory,
         cityId: _selectedCityId,
         cityName: _selectedCity,
+        brand: value(_brand),
+        model: value(_model),
+        storage: value(_storage),
+        color: value(_color),
+        condition: _condition,
         minPrice: minPrice,
         maxPrice: maxPrice,
         sort: _selectedSort,
@@ -157,6 +194,10 @@ class _FilterPageState extends State<FilterPage> {
 
   @override
   void dispose() {
+    _brand.dispose();
+    _model.dispose();
+    _color.dispose();
+    _storage.dispose();
     _minController.dispose();
     _maxController.dispose();
     super.dispose();
@@ -184,6 +225,38 @@ class _FilterPageState extends State<FilterPage> {
                   _buildPriceRow(),
                   12.height,
                   _buildCityRow(),
+                  16.height,
+                  _buildSectionTitle(context.l10n.productCondition),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final c in ProductCondition.values)
+                        if (c != ProductCondition.unknown)
+                          ChoiceChip(
+                            label: Text(conditionName(context, c)),
+                            selected: _condition == c,
+                            onSelected: (v) =>
+                                setState(() => _condition = v ? c : null),
+                          ),
+                    ],
+                  ),
+                  for (final pair in [
+                    (_brand, context.l10n.productBrand),
+                    (_model, context.l10n.productModel),
+                    (_color, context.l10n.productColor),
+                    (_storage, context.l10n.productMemory),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: TextField(
+                        controller: pair.$1,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: pair.$2,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
                   20.height,
                   _buildSectionTitle(context.l10n.sellerType),
                   10.height,

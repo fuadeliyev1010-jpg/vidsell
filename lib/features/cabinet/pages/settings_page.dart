@@ -1,3 +1,4 @@
+import 'package:vidsell/features/notifications/push_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -33,110 +34,115 @@ class SettingsPage extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColor.bgSurfaceColor,
-                  borderRadius: BorderRadius.circular(16.r),
-                ),
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/6.svg',
-                        title: context.l10n.support,
-                        onTap: () {
-                          context.goTo(const SupportPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/4.svg',
-                        title: context.l10n.contactUs,
-                        onTap: () {
-                          ContactUsBottomSheet.show(context);
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/8.svg',
-                        title: context.l10n.aboutApp,
-                        onTap: () {
-                          context.goTo(const AboutAppPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/3.svg',
-                        title: context.l10n.userAgreement,
-                        onTap: () {
-                          context.goTo(const UserAgreementPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/5.svg',
-                        title: context.l10n.rules,
-                        onTap: () {
-                          context.goTo(const RulesPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/7.svg',
-                        title: context.l10n.offerAgreement,
-                        onTap: () {
-                          context.goTo(const OfferContractPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/2.svg',
-                        title: context.l10n.privacyPolicy,
-                        onTap: () {
-                          context.goTo(const PrivacyPolicyPage());
-                        },
-                      ),
-                      _buildDivider(),
-                      BlocBuilder<AppLocaleCubit, Locale>(
-                        builder: (context, locale) {
-                          final localizations = AppLocalizations.of(context)!;
-                          return _buildSettingsTile(
-                            iconPath: 'assets/icons/8.svg',
-                            title: localizations.language,
-                            trailing: Text(
-                              locale.languageCode == 'en'
-                                  ? localizations.languageEnglish
-                                  : localizations.languageTurkish,
-                              style: AppTextStyle.mutedText.copyWith(
-                                color: AppColor.tertiaryTextColor,
-                                fontSize: 13.sp,
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColor.bgSurfaceColor,
+                    borderRadius: BorderRadius.circular(16.r),
+                  ),
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const PushPreference(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/6.svg',
+                          title: context.l10n.support,
+                          onTap: () {
+                            context.goTo(const SupportPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/4.svg',
+                          title: context.l10n.contactUs,
+                          onTap: () {
+                            ContactUsBottomSheet.show(context);
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/8.svg',
+                          title: context.l10n.aboutApp,
+                          onTap: () {
+                            context.goTo(const AboutAppPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/3.svg',
+                          title: context.l10n.userAgreement,
+                          onTap: () {
+                            context.goTo(const UserAgreementPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/5.svg',
+                          title: context.l10n.rules,
+                          onTap: () {
+                            context.goTo(const RulesPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/7.svg',
+                          title: context.l10n.offerAgreement,
+                          onTap: () {
+                            context.goTo(const OfferContractPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/2.svg',
+                          title: context.l10n.privacyPolicy,
+                          onTap: () {
+                            context.goTo(const PrivacyPolicyPage());
+                          },
+                        ),
+                        _buildDivider(),
+                        BlocBuilder<AppLocaleCubit, Locale>(
+                          builder: (context, locale) {
+                            final localizations = AppLocalizations.of(context)!;
+                            return _buildSettingsTile(
+                              iconPath: 'assets/icons/8.svg',
+                              title: localizations.language,
+                              trailing: Text(
+                                locale.languageCode == 'en'
+                                    ? localizations.languageEnglish
+                                    : localizations.languageTurkish,
+                                style: AppTextStyle.mutedText.copyWith(
+                                  color: AppColor.tertiaryTextColor,
+                                  fontSize: 13.sp,
+                                ),
                               ),
-                            ),
-                            onTap: () => _showLanguagePicker(context),
-                          );
-                        },
-                      ),
-                      _buildDivider(),
-                      _buildSettingsTile(
-                        iconPath: 'assets/icons/ic_baseline-log-out.svg',
-                        title: context.l10n.logout,
-                        isDestructive: true,
-                        onTap: () async {
-                          final authBloc = context.read<AuthBloc>();
-                          final shouldLogOut = await LogOutDialog.show(context);
-                          if (shouldLogOut == true) {
-                            authBloc.add(const AuthLoggedOut());
-                            if (context.mounted) {
-                              context.goAndClear(const LoginPage());
+                              onTap: () => _showLanguagePicker(context),
+                            );
+                          },
+                        ),
+                        _buildDivider(),
+                        _buildSettingsTile(
+                          iconPath: 'assets/icons/ic_baseline-log-out.svg',
+                          title: context.l10n.logout,
+                          isDestructive: true,
+                          onTap: () async {
+                            final authBloc = context.read<AuthBloc>();
+                            final shouldLogOut = await LogOutDialog.show(
+                              context,
+                            );
+                            if (shouldLogOut == true) {
+                              authBloc.add(const AuthLoggedOut());
+                              if (context.mounted) {
+                                context.goAndClear(const LoginPage());
+                              }
                             }
-                          }
-                        },
-                      ),
-                    ],
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

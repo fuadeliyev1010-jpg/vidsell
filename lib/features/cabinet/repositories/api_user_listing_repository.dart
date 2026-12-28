@@ -11,14 +11,22 @@ class ApiUserListingRepository implements UserListingRepository {
 
   @override
   Future<List<Product>> fetchMyListings({ProductStatus? status}) async {
-    final data = await _client.get(
-      '/products/me',
-      queryParameters: {if (status != null) 'status': status.code},
-    );
-    return parsePage(
-      data,
-      (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
-    ).items;
+    final items = <Product>[];
+    for (var page = 0; ; page++) {
+      final data = await _client.get(
+        '/products/me',
+        queryParameters: {
+          if (status != null) 'status': status.code,
+          if (page > 0) 'page': page,
+        },
+      );
+      final response = parsePage(
+        data,
+        (json) => Product.fromJson(json, mediaOrigin: _client.mediaOrigin),
+      );
+      items.addAll(response.items);
+      if (response.last || page + 1 >= response.totalPages) return items;
+    }
   }
 
   @override

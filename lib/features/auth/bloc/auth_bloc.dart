@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:vidsell/core/network/api_exception.dart';
 import 'package:vidsell/features/auth/constants/auth_constants.dart';
 import 'package:vidsell/features/auth/models/auth_session.dart';
+import 'package:vidsell/features/auth/social_identity.dart';
 import 'package:vidsell/features/auth/repositories/auth_repository.dart';
 import 'package:vidsell/features/auth/repositories/mock_auth_repository.dart';
 import 'package:vidsell/models/auth/login_request.dart';
@@ -111,6 +112,11 @@ final class PasswordLoginSubmitted extends AuthEvent {
   final String password;
 }
 
+final class SocialLoginRequested extends AuthEvent {
+  const SocialLoginRequested(this.provider);
+  final SocialProvider provider;
+}
+
 final class AuthLoggedOut extends AuthEvent {
   const AuthLoggedOut();
 }
@@ -204,8 +210,9 @@ class AuthState extends Equatable {
 }
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  AuthBloc({AuthRepository? repository})
-    : _repository = repository ?? MockAuthRepository(),
+  AuthBloc({AuthRepository? repository, SocialIdentity? identity})
+    : identity = identity ?? NativeSocialIdentity(),
+      _repository = repository ?? MockAuthRepository(),
       super(const AuthState()) {
     on<AuthStarted>(_onStarted);
     on<OtpRequested>(_onOtpRequested);
@@ -214,6 +221,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<RegistrationOtpSubmitted>(_onRegistrationOtpSubmitted);
     on<RegistrationSubmitted>(_onRegistrationSubmitted);
     on<PasswordLoginSubmitted>(_onPasswordLoginSubmitted);
+    on<SocialLoginRequested>(_socialLogin);
     on<AuthLoggedOut>(_onLoggedOut);
     on<AuthFlowCancelled>(_onAuthFlowCancelled);
     on<AuthSessionExpired>(_onSessionExpired);
@@ -223,6 +231,54 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   final AuthRepository _repository;
+  final SocialIdentity identity;
+  int _socialVersion = 0;
+
+  Future<void> _socialLogin(
+    SocialLoginRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (state.operation == AuthOperation.authenticating ||
+        state.status == AuthStatus.authenticated) {
+      return;
+    }
+    final version = ++_socialVersion;
+    emit(
+      state.copyWith(operation: AuthOperation.authenticating, clearError: true),
+    );
+    try {
+      final credential = await identity.authenticate(event.provider);
+      if (version != _socialVersion || emit.isDone) return;
+      if (credential == null) {
+        emit(state.copyWith(operation: AuthOperation.idle, clearError: true));
+        return;
+      }
+      final session = await _repository.loginWithProvider(credential);
+      if (version != _socialVersion || emit.isDone) return;
+      emit(
+        AuthState(
+          status: AuthStatus.authenticated,
+          session: session,
+          identifier: session.user.identifier,
+        ),
+      );
+    } catch (error) {
+      if (version != _socialVersion || emit.isDone) return;
+      emit(
+        state.copyWith(
+          operation: AuthOperation.failure,
+          errorMessage: 'Sign-in failed',
+          errorCode:
+              event.provider == SocialProvider.google &&
+                  error is ApiException &&
+                  error.statusCode == 404
+              ? 'GOOGLE_NOT_LINKED'
+              : _errorCode(error) ?? 'SOCIAL_LOGIN_FAILED',
+        ),
+      );
+    }
+  }
+
   late final StreamSubscription<void> _sessionExpiredSubscription;
 
   String? _errorCode(Object error) {
@@ -532,6 +588,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     PasswordLoginSubmitted event,
     Emitter<AuthState> emit,
   ) async {
+    if (state.operation == AuthOperation.authenticating) return;
     emit(
       state.copyWith(operation: AuthOperation.authenticating, clearError: true),
     );
@@ -568,6 +625,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLoggedOut event,
     Emitter<AuthState> emit,
   ) async {
+    _socialVersion++;
+    unawaited(identity.signOut());
     try {
       await _repository.logout();
     } on ApiException {
@@ -582,6 +641,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   void _onSessionExpired(AuthSessionExpired event, Emitter<AuthState> emit) {
+    _socialVersion++;
     emit(const AuthState(status: AuthStatus.unauthenticated));
   }
 

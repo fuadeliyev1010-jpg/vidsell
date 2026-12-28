@@ -10,6 +10,7 @@ extension AppLocalizationsContext on BuildContext {
 
 extension AppLocalizationsErrorMessages on AppLocalizations {
   String localizedAuthError(String? code) => switch (code?.toUpperCase()) {
+    'GOOGLE_NOT_LINKED' => googleNotLinked,
     'INVALID_OTP' || 'INVALID_VERIFICATION_CODE' => invalidOtpCode,
     'ACCOUNT_ALREADY_REGISTERED' => accountAlreadyRegistered,
     'IDENTIFIER_REQUIRED' => loginIdentifierRequired,

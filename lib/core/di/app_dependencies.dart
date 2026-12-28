@@ -47,6 +47,10 @@ import 'package:vidsell/features/discover/repositories/mock_engagement_repositor
 import 'package:vidsell/features/discover/repositories/api_search_repository.dart';
 import 'package:vidsell/features/discover/repositories/mock_search_repository.dart';
 import 'package:vidsell/features/discover/repositories/search_repository.dart';
+import 'package:vidsell/features/notifications/push_service.dart';
+import 'package:vidsell/features/notifications/push_transport.dart';
+import 'package:vidsell/features/new_listing/repositories/video_library.dart';
+import 'package:vidsell/features/new_listing/repositories/api_video_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/api_listing_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/listing_repository.dart';
 import 'package:vidsell/features/new_listing/repositories/mock_listing_repository.dart';
@@ -75,6 +79,18 @@ class AppDependencies {
         ? MockAccountActionsRepository(sessionStore)
         : ApiAccountActionsRepository(apiClient, sessionStore);
     deviceRepository = ApiDeviceRepository(apiClient);
+    settingsRepository = this.config.useMockBackend
+        ? MockSettingsRepository()
+        : ApiSettingsRepository(apiClient);
+    pushService = !this.config.useMockBackend && FirebasePushTransport.supported
+        ? PushService(
+            FirebasePushTransport(),
+            deviceRepository,
+            settingsRepository,
+            SecureTokenCache(this.config.apiBaseUrl),
+            removeAfterLogout: apiClient.unregisterSignedOutDevice,
+          )
+        : null;
     chatRealtimeService = ChatRealtimeService(
       apiClient,
       enabled: !this.config.useMockBackend,
@@ -92,15 +108,30 @@ class AppDependencies {
     // read, which breaks singleton mocks and shared state.
     authRepository = this.config.useMockBackend
         ? MockAuthRepository(sessionStore: sessionStore)
-        : ApiAuthRepository(client: apiClient, sessionStore: sessionStore);
+        : ApiAuthRepository(
+            client: apiClient,
+            sessionStore: sessionStore,
+            unregisterDevice: pushService?.unregister,
+          );
 
     homeRepository = this.config.useMockBackend
         ? MockHomeRepository(userListingRepository: mockUserListings)
         : ApiHomeRepository(apiClient);
 
+    videoLibrary = this.config.useMockBackend
+        ? null
+        : VideoLibrary(
+            ApiVideoRepository(apiClient),
+            sessionStore,
+            environment: this.config.apiBaseUrl,
+          );
     listingRepository = this.config.useMockBackend
         ? MockListingRepository(onListingCreated: mockUserListings!.addListing)
-        : ApiListingRepository(apiClient, images: imageUploadRepository);
+        : ApiListingRepository(
+            apiClient,
+            images: imageUploadRepository,
+            library: videoLibrary,
+          );
 
     listingDetailRepository = this.config.useMockBackend
         ? MockListingDetailRepository(homeRepository: homeRepository)
@@ -121,10 +152,6 @@ class AppDependencies {
     walletRepository = this.config.useMockBackend
         ? MockWalletRepository.instance
         : ApiWalletRepository(apiClient, featureFlags: featureFlags);
-
-    settingsRepository = this.config.useMockBackend
-        ? MockSettingsRepository()
-        : ApiSettingsRepository(apiClient);
 
     promotionRepository = this.config.useMockBackend
         ? MockPromotionRepository()
@@ -165,11 +192,13 @@ class AppDependencies {
   late final FeatureFlags featureFlags;
   late final AccountActionsRepository accountActionsRepository;
   late final DeviceRepository deviceRepository;
+  late final PushService? pushService;
   late final ChatRealtimeService chatRealtimeService;
   late final ImageUploadRepository imageUploadRepository;
   late final AuthRepository authRepository;
   late final HomeRepository homeRepository;
   late final ListingRepository listingRepository;
+  late final VideoLibrary? videoLibrary;
   late final ListingDetailRepository listingDetailRepository;
   late final UserListingRepository userListingRepository;
   late final StatusCountRepository statusCountRepository;

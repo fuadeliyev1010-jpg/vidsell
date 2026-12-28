@@ -5363,6 +5363,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your listing was created, but its video could not be attached.'**
   String get listingCreatedVideoFailed;
+
+  /// No description provided for @marketPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing photos'**
+  String get marketPhotos;
+
+  /// No description provided for @addListingPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add photo'**
+  String get addListingPhoto;
+
+  /// No description provided for @marketVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'My videos'**
+  String get marketVideos;
+
+  /// No description provided for @marketTagged.
+  ///
+  /// In en, this message translates to:
+  /// **'Tagged listings'**
+  String get marketTagged;
+
+  /// No description provided for @marketTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag a listing'**
+  String get marketTag;
+
+  /// No description provided for @marketUntag.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove tag'**
+  String get marketUntag;
+
+  /// No description provided for @marketDeleteVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete video permanently?'**
+  String get marketDeleteVideo;
+
+  /// No description provided for @marketDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the video and all its tags. Your listings will stay online.'**
+  String get marketDeleteBody;
+
+  /// No description provided for @marketResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry video upload'**
+  String get marketResume;
+
+  /// No description provided for @marketDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard pending upload'**
+  String get marketDiscard;
+
+  /// No description provided for @marketPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload incomplete'**
+  String get marketPending;
+
+  /// No description provided for @marketVideosHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos uploaded on this device. You can also manage your videos from the feed.'**
+  String get marketVideosHint;
+
+  /// No description provided for @marketEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos yet'**
+  String get marketEmpty;
+
+  /// No description provided for @marketLikeNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Like new'**
+  String get marketLikeNew;
+
+  /// No description provided for @marketParts.
+  ///
+  /// In en, this message translates to:
+  /// **'For parts'**
+  String get marketParts;
+
+  /// No description provided for @marketMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get marketMore;
+
+  /// No description provided for @marketSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Listing updated'**
+  String get marketSaved;
+
+  /// No description provided for @marketTagEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No tagged listings'**
+  String get marketTagEmpty;
+
+  /// No description provided for @marketRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this listing from the video?'**
+  String get marketRemoveConfirm;
+
+  /// No description provided for @marketDiscardConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this upload? The listing will remain.'**
+  String get marketDiscardConfirm;
+
+  /// No description provided for @googleContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get googleContinue;
+
+  /// No description provided for @googleNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'No Vidsell account is linked to this Google email. Sign in with your phone number or create an account.'**
+  String get googleNotLinked;
+
+  /// No description provided for @appleContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Apple'**
+  String get appleContinue;
+
+  /// No description provided for @pushTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications'**
+  String get pushTitle;
+
+  /// No description provided for @pushBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications in your device settings.'**
+  String get pushBlocked;
+
+  /// No description provided for @pushRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications could not sync. Tap to retry.'**
+  String get pushRetry;
+
+  /// No description provided for @pushOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get pushOpen;
+
+  /// No description provided for @pushDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages and marketplace updates'**
+  String get pushDescription;
 }
 
 class _AppLocalizationsDelegate

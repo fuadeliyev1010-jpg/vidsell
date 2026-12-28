@@ -2879,4 +2879,93 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get listingCreatedVideoFailed =>
       'İlanınız oluşturuldu ancak videosu eklenemedi.';
+
+  @override
+  String get marketPhotos => 'İlan fotoğrafları';
+
+  @override
+  String get addListingPhoto => 'Fotoğraf ekle';
+
+  @override
+  String get marketVideos => 'Videolarım';
+
+  @override
+  String get marketTagged => 'Etiketli ilanlar';
+
+  @override
+  String get marketTag => 'İlan etiketle';
+
+  @override
+  String get marketUntag => 'Etiketi kaldır';
+
+  @override
+  String get marketDeleteVideo => 'Video kalıcı olarak silinsin mi?';
+
+  @override
+  String get marketDeleteBody =>
+      'Video ve tüm etiketleri kaldırılır. İlanlarınız yayında kalır.';
+
+  @override
+  String get marketResume => 'Video yüklemeyi yeniden dene';
+
+  @override
+  String get marketDiscard => 'Bekleyen yüklemeyi iptal et';
+
+  @override
+  String get marketPending => 'Yükleme tamamlanmadı';
+
+  @override
+  String get marketVideosHint =>
+      'Bu cihazdan yüklenen videolar. Videolarınızı akıştan da yönetebilirsiniz.';
+
+  @override
+  String get marketEmpty => 'Henüz video yok';
+
+  @override
+  String get marketLikeNew => 'Yeni gibi';
+
+  @override
+  String get marketParts => 'Yedek parça için';
+
+  @override
+  String get marketMore => 'Daha fazla yükle';
+
+  @override
+  String get marketSaved => 'İlan güncellendi';
+
+  @override
+  String get marketTagEmpty => 'Etiketli ilan yok';
+
+  @override
+  String get marketRemoveConfirm => 'Bu ilan videodan kaldırılsın mı?';
+
+  @override
+  String get marketDiscardConfirm =>
+      'Yükleme iptal edilsin mi? İlanınız kalacak.';
+
+  @override
+  String get googleContinue => 'Google ile devam et';
+
+  @override
+  String get googleNotLinked =>
+      'Bu Google e-posta adresine bağlı bir Vidsell hesabı yok. Telefon numaranızla giriş yapın veya hesap oluşturun.';
+
+  @override
+  String get appleContinue => 'Apple ile devam et';
+
+  @override
+  String get pushTitle => 'Anlık bildirimler';
+
+  @override
+  String get pushBlocked => 'Cihaz ayarlarından bildirimlere izin verin.';
+
+  @override
+  String get pushRetry =>
+      'Bildirimler eşitlenemedi. Tekrar denemek için dokunun.';
+
+  @override
+  String get pushOpen => 'Aç';
+
+  @override
+  String get pushDescription => 'Mesajlar ve ilan güncellemeleri';
 }
